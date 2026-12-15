@@ -134,11 +134,11 @@ class ChatJobs(Jobs):
             company['review'].update(output_language='en',view_translation=True)
         return view
 
-    def create(self,data,reuse_from=None):
+    def create(self,data):
         if data.get('benchmark') == CLEAN_D4:
             if self.d4_snapshot is not None and int(data.get('target', 0)) in self.d4_snapshot.targets:
                 request = dict(target=data['target'], question=self.d4_snapshot.question, criteria='',
-                               methods=['semantic_cap2'], recall_k=SHORTLIST, review_k=SHORTLIST, do_llm=True)
+                               recall_k=SHORTLIST, review_k=SHORTLIST, do_llm=True)
                 return super().create(request, benchmark=CLEAN_D4, llm_rewrite=True)
             data = dict(data, benchmark='d4', llm_rewrite=True, do_llm=True)
         rewrite = data.get('llm_rewrite', True)
@@ -149,7 +149,7 @@ class ChatJobs(Jobs):
         limit = data.get('top_k', default_limit)
         if type(limit) is not int or not 1 <= limit <= MAX_TOP_K:
             raise ValueError(f'Top K must be an integer from 1 to {MAX_TOP_K}.')
-        request = {**data, 'methods': ['semantic_cap2'], 'recall_k': limit,
+        request = {**data, 'recall_k': limit,
                    'review_k': limit, 'do_llm': review}
         benchmark = 'd4' if data.get('benchmark') == 'd4' else None
         if benchmark:

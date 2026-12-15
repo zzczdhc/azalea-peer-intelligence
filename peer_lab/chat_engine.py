@@ -1,4 +1,4 @@
-"""Question-driven retrieval and cited peer screening for the bounded chat flow."""
+"""Question preparation and cited peer screening for Peer Finder."""
 from functools import lru_cache
 import json
 from pathlib import Path
@@ -10,10 +10,9 @@ from .criterion_review import prepare_criteria, review_criteria
 from .engine import PeerEngine, SECTION_NAMES, digest, limit_review_evidence, read_json
 from .financial_attribution import lexical_scores
 from .text_evidence import sentence_rows
-from .strategy_b import load_tnic, retrieve_b
 
 CHAT_PROTOCOL='peer-chat-v9-business-criteria'
-POLICY={'calibration_shortlist':30,'review_limit':20,'result_cap':10}
+POLICY = {'review_limit': 20, 'result_cap': 10}
 
 
 def cited_sentences(evidence,gvkey):
@@ -36,8 +35,6 @@ class ChatEngine(PeerEngine):
         rules_file = Path(__file__).with_name('criterion_review.py')
         self.screen_code_sha256 = digest(Path(__file__)) + ':' + digest(rules_file)
         self.presets=read_json(Path(__file__).resolve().parents[1]/'examples/questions.json')
-        base_companies = {g: self.companies[g] for g in self.base_company_ids}
-        self.tnic_peers,self.tnic_status=load_tnic(self.eval_root/'tnic_top30.json',base_companies,self.base_manifest_hash)
 
     def prepare_chat_question(self, target, question, criteria):
         business, _ = self.source(target, 'business')
@@ -70,12 +67,6 @@ class ChatEngine(PeerEngine):
             if not all(isinstance(result.get(k),str) and not re.search(r'[\u3400-\u9fff]',result[k]) for k in fields):
                 raise ValueError('The English translation was incomplete. Original results are retained.')
         return value,receipt
-
-    def initial(self,target,question,update,cancelled):
-        result=retrieve_b(self,target,question,POLICY['calibration_shortlist'],update,cancelled,
-                          rank_for_review=True,review_limit=POLICY['review_limit'])
-        result.update(protocol=CHAT_PROTOCOL,saved_question_key=False)
-        return result
 
     def review_peer(self, candidate, specification, target, target_evidence):
         if specification.get('criterion_mode') == 'profile_overlap':

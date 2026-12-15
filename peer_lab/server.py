@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlparse
 import uuid
 import html
 
-from .engine import DEFAULT_METHODS, METHODS, PROTOCOL
+from .engine import PROTOCOL
 
 HERE = Path(__file__).resolve().parent
 
@@ -33,35 +33,25 @@ class Jobs:
         self.lock = threading.RLock()
         self.executor = ThreadPoolExecutor(max_workers=1)
 
-    def create(self, data, reuse_from=None, *, benchmark=None, llm_rewrite=None):
+    def create(self, data, *, benchmark=None, llm_rewrite=None):
         target = int(data.get('target', 0))
         question = str(data.get('question', '')).strip()
-        methods = data.get('methods', list(DEFAULT_METHODS))
         recall_k, review_k = int(data.get('recall_k', 30)), int(data.get('review_k', 50))
         if target not in self.engine.companies:
             raise ValueError('请选择共同库内的目标公司。')
         if not question or len(question) > 2500:
             raise ValueError('请输入问题，最多2500个字符。')
-        if not isinstance(methods, list) or not methods or any(m not in DEFAULT_METHODS for m in methods):
-            raise ValueError('新检索只使用当前五项方法；段落方法请使用Semantic chunk。')
-        methods = list(dict.fromkeys(methods))
-        if not any(METHODS[m]['ranked'] for m in methods):
-            raise ValueError('至少选择一个有排名的方法；SIC单独显示成员。')
         if not 1 <= recall_k <= 100 or not 1 <= review_k <= 100:
             raise ValueError('每路召回数及审核数需在1—100之间。')
         criteria = str(data.get('criteria', '')).strip()
         if len(criteria) > 3000:
             raise ValueError('判断条件过长。')
-        request = dict(target=target, question=question, methods=methods, recall_k=recall_k,
+        request = dict(target=target, question=question, methods=['semantic_cap2'], recall_k=recall_k,
                        review_k=review_k, criteria=criteria, do_llm=bool(data.get('do_llm', True)))
         if benchmark is not None:
             request['benchmark'] = benchmark
         if llm_rewrite is not None:
             request['llm_rewrite'] = llm_rewrite
-        if reuse_from is not None:
-            if not re.fullmatch(r'[0-9a-f]{16}', reuse_from) or not (self.output / reuse_from / 'retrieval.json').exists():
-                raise ValueError('找不到可复用的检索结果。')
-            request['reuse_from'] = reuse_from
         job_id = uuid.uuid4().hex[:16]
         folder = self.output / job_id
         folder.mkdir()
@@ -81,13 +71,7 @@ class Jobs:
             raise ValueError('请先停止当前任务或等待完成，再更新解释。')
         if not old.get('result'):
             raise ValueError('这次任务还没有可复用的召回名单。')
-        data = dict(old['request'], do_llm=True)
-        replacements = {'fixed100': 'semantic', 'fixed100_cap2': 'semantic_cap2'}
-        data['methods'] = list(dict.fromkeys(replacements.get(m, m) for m in data['methods']))
-        # Changing recall channels requires a fresh fusion, not reusing a shortlist
-        # containing nominations from retired fixed100 methods.
-        reuse = job_id if data['methods'] == old['request']['methods'] else None
-        return self.create(data, reuse_from=reuse)
+        return self.create(dict(old['request'], do_llm=True))
 
     def snapshot(self, job_id, download=False):
         with self.lock:

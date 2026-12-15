@@ -156,7 +156,7 @@ function render(){
   $('download').hidden=!result;$('scope').hidden=!result;$('audit').hidden=!result||retrievalOnly;
   if(!result)return;
   $('download').hidden=false;$('download').href=window.FinancialPanel.exportUrl(run.id);
-  const source=result.retrieval_source||(result.saved_question_key?'Saved development ranking for this exact question':'Live multi-route retrieval for this question');
+  const source=result.retrieval_source||(result.saved_question_key?'Saved development ranking for this exact question':'Ranking recorded for this run');
   const scope=result.review_note||'';
   const archived=result.candidates.filter(c=>c.review?.final_archive_batch).length;
   const archiveNote=archived?`<p>${archived} final decisions reused from matching evaluation requests and filing evidence.</p>`:'';

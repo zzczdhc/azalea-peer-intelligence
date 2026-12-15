@@ -6,10 +6,7 @@ All company names, identifiers, text, amounts and scores below are **fictional i
 
 ```text
 candidate_manifest.candidates[].gvkey
-    ├── TF-IDF vector for the configured year
-    ├── full-Business dense vector + matching filing accession
-    ├── Semantic index entry → chunk text + chunk vectors
-    └── optional TNIC nominations → other eligible GVKEYs
+    └── Semantic index entry → chunk text and vectors
 
 candidate_manifest.candidates[].adsh
     ├── sic_filings.adsh → SIC code and filing name
@@ -44,64 +41,16 @@ candidate_manifest.candidates[].adsh
 | `gvkey` | Unique integer company ID; use the same ID in every vector/index/peer input |
 | `cik` | SEC issuer identifier; the current cohort requires distinct issuers |
 | `name`, `ticker` | Display identity; the runtime takes the filing name from the accession-matched SIC record |
-| `adsh` | Exact accession; must agree with the dense vector and financial facts |
+| `adsh` | Exact accession for section text and financial facts |
 | `filed` | Filing/publication date in `YYYY-MM-DD` form |
 | `period` | Fiscal period end in `YYYYMMDD` form; it can precede the filing year |
 | `source_sha256` | Business source identity; must match the Business chunk index entry |
 
 Prepared manifests may contain additional provenance/audit fields. The Semantic indexes store the SHA256 of the **manifest file bytes**, so editing even its formatting requires updating and reconciling dependent identities. Renaming a company in one file is not a complete data migration.
 
-## Filing metadata and TF-IDF
+## Filing metadata
 
-The UI reads these tables from `tnic-baseline/tnic.sqlite`:
-
-| Table | Relevant columns | Stored value |
-|---|---|---|
-| `sic_filings` | `adsh`, `filing_name`, `sic` | Exact-accession filing identity and SIC text |
-| `text_vectors` | `year`, `gvkey`, `vector` | One sparse full-Business TF-IDF vector per company/year |
-
-The prepared database also includes filing/audit columns used by the offline data tools. The table above lists the columns read by the current peer engine, rather than a complete replacement database schema.
-
-A fictional filing row and the decoded contents of a TF-IDF vector look like:
-
-```json
-{
-  "adsh": "9000000001-23-000001",
-  "filing_name": "Example Sensor Corp",
-  "sic": "3820"
-}
-```
-
-```json
-{
-  "year": 2023,
-  "gvkey": 910001,
-  "vector": {"meter": 0.8, "network": 0.6}
-}
-```
-
-In SQLite, `vector` is **JSON serialized into a TEXT column**, not a separate numeric column for each term. Term weights use a shared vocabulary and normalization prepared offline. The sparse cosine reader multiplies weights for shared terms. SIC is zero-padded to four characters; `3820` belongs to SIC3 group `382`. SIC3 supplies membership, not an ordered similarity list.
-
-The database directory retains its historical `tnic-baseline` name, but its filing metadata and TF-IDF inputs are required even when the optional TNIC nomination route is disabled.
-
-## Full-Business embedding
-
-`tnic-baseline/dense-business-2023/business_dense.sqlite` contains a `vectors` table:
-
-| Column | Required representation |
-|---|---|
-| `year` | Configured filing year |
-| `gvkey` | Candidate company ID |
-| `adsh`, `filed` | Matching filing accession and filing date |
-| `vector` | Little-endian float32 bytes in a SQLite BLOB; finite and L2-normalized |
-| `run_id` | Must match `audit.json` |
-
-The reader also requires:
-
-- `config.json`: a prepared configuration including `section="business"` and `records`, with model/provenance fields retained from the embedding run.
-- `audit.json`: `completed=true`, `dimensions`, `documents`, `run_id`, and a `config` object identical to `config.json`.
-
-Every BLOB must contain `dimensions × 4` bytes. Row count, year, run identity, vector normalization and filing accessions are checked. A CSV containing a company name and a list of numbers is not a substitute for this audited input.
+The UI reads exact-accession filing identity from `sic_filings` in `tnic-baseline/tnic.sqlite`. It uses `adsh`, `filing_name` and `sic`. SIC3 is the first three digits of the zero-padded SIC code and supports separate financial comparisons. See the [Baseline Explorer guide](../baseline/README.md) for baseline index formats.
 
 ## Semantic indexes, chunks and vectors
 
@@ -162,28 +111,6 @@ np.save("vectors.npy", vectors, allow_pickle=False)
 
 The [offline index builder](data-layout.md#build-semantic-section-indexes) prepares chunks, corpus embeddings and section manifests. TF-IDF is prepared separately by the baseline explorer. The chat runtime reuses the Semantic vectors and encodes each new retrieval question.
 
-## Optional TNIC nominations
-
-A fictional `tnic_top30.json` illustrates the format:
-
-```json
-{
-  "version": "tnic-top30-v1",
-  "year": 2023,
-  "top_k": 30,
-  "candidate_manifest_sha256": "<64-hex-manifest-file-sha256>",
-  "source_archive_sha256": "<64-hex-original-archive-sha256>",
-  "peers": {
-    "910001": [{"gvkey": 910002, "score": 0.12}],
-    "910002": []
-  }
-}
-```
-
-Each cohort issuer must have a key, including empty lists. Every peer must be a different eligible company. Lists contain at most 30 unique peers, sorted by descending supplied score, then ascending GVKEY. These scores only nominate companies; they are not blended into the Semantic score.
-
-The example assumes a second fictional company is also present in the full candidate manifest. Use [the preparation command](data-layout.md#optional-tnic-top30) to produce the artifact from the original TNIC archive. Omit the file to skip TNIC; a present but incompatible file fails visibly.
-
 ## Financial facts
 
 Financial comparisons read `num.txt` from the SEC quarterly ZIP archives under `sic-source/`. The input is tab-separated filing facts, not a hand-entered ratio table. One fictional decoded row is:
@@ -218,7 +145,7 @@ Revenue growth needs a compatible prior annual revenue fact; ROA and asset turno
 }
 ```
 
-The backend assigns a job ID. Poll `GET /api/jobs/{id}` for progress and the result. The request does not supply expected peers, precomputed relevance grades or financial ratios. The current chat policy fixes candidate budgets; clients do not choose a new strategy by changing a request field.
+The backend assigns a job ID. Poll `GET /api/jobs/{id}` for progress and the result. The request does not supply expected peers, precomputed relevance grades or financial ratios. The server ranks the full eligible corpus and applies the optional `top_k` limit to the result or LLM review pool.
 
 A **partial response shape**, with fictional values and abbreviated identity/citation fields, is:
 
@@ -227,7 +154,8 @@ A **partial response shape**, with fictional values and abbreviated identity/cit
   "state": "complete",
   "result": {
     "target": {"gvkey": 910001},
-    "policy": {"calibration_shortlist": 30, "review_limit": 20, "result_cap": 10},
+    "strategy": "full-universe-semantic-top5-cap2",
+    "policy": {"review_limit": 20, "result_cap": 10},
     "supported_count": 1,
     "peers": [
       {

@@ -1,6 +1,6 @@
 # Peer Finder methods
 
-Custom questions use full-universe Semantic ranking followed by source-based review. Strategy B uses the same Semantic scoring rule in an offline comparison with a smaller nomination pool.
+Peer Finder ranks every eligible company in the filing index against the selected target. The Top K control is applied after ranking and sets the number shown or sent to source-based review.
 
 The live fixed D4 question describes products, customers and revenue model from the target's filing. With rewrite enabled, it uses the pinned [D4 prompt](../peer_lab/d4_rewrite.txt) and ranks each of those three fields separately before averaging. With rewrite disabled, it retrieves directly from the question. Run records include the prompt hash, excerpts, generated text and full ranking. Archived D4 comparisons use their original corpus, model and reviews. Supply their prepared result directory with `--d4-run` to open them from the Evaluation tab.
 
@@ -16,31 +16,9 @@ The offline builder takes the supplied Item 1, Item 1A and Item 7 section text a
 4. Fixed D4 with rewrite enabled prepares separate product, customer and revenue-model queries and averages their company scores. Saved D4 results are available from the Evaluation tab when the corresponding artifacts are configured. [D4 query preparation](../peer_lab/d4_live.py) · [Saved D4 results](../peer_lab/d4_snapshot.py)
 5. With review enabled, the LLM checks the selected companies against the criteria using bounded filing excerpts. With review disabled, the UI displays the retrieval ranking and its supporting passages. Financial comparisons join displayed peers to the underlying filing accessions. [Review checks](../peer_lab/criterion_review.py) · [Financial benchmarks](../peer_lab/financials.py)
 
-## Strategy B comparison
-
-Strategy B uses the following nomination routes before passage ranking. The offline comparison still uses this pipeline.
-
-| Route | Input and score | Nomination rule |
-|---|---|---|
-| Full-Business TF-IDF | Cosine between the target's and candidate's complete Business TF-IDF vectors | Top30 |
-| Full-Business embedding | Cosine between existing target and candidate full-Business BGE vectors | Top30 |
-| TNIC | Supplied TNIC peer score for the target and year 2023 | Top30 eligible peers, if available |
-| SIC3 | First three digits of the SIC code on each selected filing | **All** other matching issuers; no relevance score or group truncation |
-
-TF-IDF and full-Business embedding use the **target company**, rather than the question, as their query. TNIC is an independently supplied peer network. SIC3 widens the pool where the ranked routes might miss same-industry companies.
-
-```text
-pool = union(TFIDF_top30, Business_embedding_top30,
-             available_TNIC_top30, all_same_SIC3_members) - {target}
-```
-
-Each ranked route sorts by descending score, then ascending GVKEY for ties. TNIC is filtered to the frozen candidate universe **before** selecting its Top30. Fewer available TNIC peers remain fewer; an absent optional TNIC artifact skips that route and records why. The old SQLite Top10 table is not treated as a complete Top30 source. See [data preparation](data-layout.md#optional-tnic-top30).
-
-The union is deduplicated but **not truncated before Semantic reranking**. A company nominated by several routes appears once and receives no extra vote. SIC3 membership contributes candidates, not a numeric score. The pool size depends on overlaps between routes and the size of the target's SIC3 group; it is not fixed by the per-route cutoff.
-
 ## Fine ranking: Semantic three-source Top5 cap2
 
-Reuse the precomputed Semantic chunk vectors from **Business, Risk Factors and MD&A**. These sections are three evidence sources within one ranking method; they are not three extra company-level recall routes. No fixed100-word chunk route or separate Semantic Business route participates in B.
+Reuse the precomputed Semantic chunk vectors from **Business, Risk Factors and MD&A**. These three sections supply the passages for a single company ranking.
 
 For question vector `q`, first choose one question-relevant anchor from each target section:
 
@@ -58,7 +36,7 @@ For each eligible candidate:
 
 **Top5 means five text chunks, not five companies. Cap2 means two chunks per section, not two peers.** Missing candidate sections add no artificial zeroes; average the chunks actually selected. A missing target section uses its Business anchor, which is recorded as a fallback rather than presented as evidence from the missing section. Chunk ties use section order Business, Risk, MD&A, then chunk position.
 
-Rank companies by descending Semantic company score, then ascending GVKEY. With review enabled, the UI sends the full-universe Top20 to the reviewer by default. The user can change the candidate limit. For offline comparison, `retrieve_b(..., limit=10|20|30|50)` exposes the same score on Strategy B's pool.
+Rank companies by descending Semantic company score, then ascending GVKEY. With review enabled, the UI sends the full-universe Top20 to the reviewer by default. The user can change the candidate limit. The target is excluded from the ranking. A run records the full company order.
 
 The question encoder and stored vectors use `BAAI/bge-base-en-v1.5`, revision `a5beb1e3e68b9ab74eb54cfd186867f64f240e1a`. Corpus embeddings are prepared offline. The UI caches one packed matrix per section under `outputs/peer-chat/packed-semantic/` and reuses it when the source indexes match. At query time, it encodes the question, chooses target anchors, and calculates similarities in batches.
 

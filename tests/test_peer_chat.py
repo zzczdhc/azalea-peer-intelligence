@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from peer_lab.chat_engine import ChatEngine,POLICY,cited_sentences
 from peer_lab.criterion_review import business_question, prepare_criteria, review_criteria
 from peer_lab.chat_server import ChatJobs, D4_QUESTION
+from peer_lab.full_semantic import FullUniverseChatEngine
 
 
 def company(g,round_number=1):
@@ -190,15 +191,22 @@ class BoundedPeerFlowTests(unittest.TestCase):
             finally:
                 jobs.executor.shutdown(wait=True)
 
-    def test_all_questions_use_live_strategy_b_even_if_an_old_saved_order_exists(self):
-        engine=object.__new__(ChatEngine)
-        engine.saved_orders={(1,'question'):[99]}
-        with patch('peer_lab.chat_engine.retrieve_b',return_value={'candidates':[company(2)]}) as retrieve:
-            update=Mock();cancelled=lambda:False
-            result=engine.initial(1,'Question',update,cancelled)
-            retrieve.assert_called_once_with(engine,1,'Question',30,update,cancelled,rank_for_review=True,review_limit=20)
+    def test_applies_top_k_after_full_corpus_ranking(self):
+        engine = object.__new__(FullUniverseChatEngine)
+        engine.indices = {'semantic': {'business': SimpleNamespace(hash='index')}}
+        engine.manifest_hash = 'manifest'
+        engine.company = company
+        engine.rank_companies = Mock(return_value=([3, 2, 4], [.9, .8, .7], None, {}, []))
+        engine.evidence_bundle = Mock(return_value=[])
+        cancelled = lambda: False
+
+        result = engine.initial(1, 'Question', Mock(), cancelled, limit=1)
+
+        engine.rank_companies.assert_called_once_with(1, 'Question', cancelled)
+        self.assertEqual(result['ranked_company_count'], 3)
+        self.assertEqual(result['full_rankings']['semantic_cap2'], [3, 2, 4])
+        self.assertEqual([candidate['gvkey'] for candidate in result['candidates']], [3])
         self.assertFalse(result['saved_question_key'])
-        self.assertEqual(result['candidates'][0]['gvkey'],2)
 
     def execute(self, engine, questions=('Question',)):
         snapshots=[]

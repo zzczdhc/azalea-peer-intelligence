@@ -9,7 +9,6 @@ Set `AZALEA_DATA_DIR` to an existing readable data directory. Set `AZALEA_MODEL_
 ```text
 azalea-data/
 ├── candidate_manifest.json
-├── tnic_top30.json                   # optional, cohort-filtered TNIC nominations
 ├── section_cache/
 │   ├── semantic-business/
 │   │   ├── index_manifest.json
@@ -21,11 +20,7 @@ azalea-data/
 │       ├── index_manifest.json
 │       └── ...referenced files
 ├── tnic-baseline/
-│   ├── tnic.sqlite
-│   └── dense-business-2023/
-│       ├── business_dense.sqlite
-│       ├── audit.json
-│       └── config.json
+│   └── tnic.sqlite
 └── sic-source/
     ├── 2023q1.zip
     ├── 2023q2.zip
@@ -37,7 +32,7 @@ azalea-models/
 └── bge-tokenizer.json
 ```
 
-The SQLite input must include the accession-matched SIC filing records and the 2023 Business TF-IDF vectors. Dense Business vectors require their matching audit/config files. Preserve the referenced file layout in each Semantic index.
+The SQLite input supplies accession-matched filing identities and SIC codes. Preserve the referenced file layout in each Semantic index. The independent [Baseline Explorer](../baseline/README.md) documents its additional inputs.
 
 The reference cohort contains 3,889 distinct issuers. Other prepared cohorts may use their declared candidate count. The readers check unique issuer identities, cohort hashes, source accessions, vector dimensions, normalization, and source offsets. Combining independently built or differently ordered corpora without reconciliation is unsupported.
 
@@ -67,25 +62,6 @@ An optional `local_companies.json` beside `candidate_manifest.json` adds compani
 Each section record uses the existing index fields: `gvkey`, `chunks`, `source_sha256`, `metadata_path`, `metadata_sha256`, `vectors_path`, and `vectors_sha256`. Paths may be absolute or relative to the data directory. The metadata reconstructs the original text from ordered chunks, and the vector file contains the corresponding normalized BGE vectors. The filing accession must already exist in `tnic.sqlite`'s `sic_filings` table.
 
 Restart the backend after adding prepared company data. It verifies the file hashes, rejects duplicate issuer identities and adds the company to live search. The supplemented corpus receives a separate retrieval-cache identity. Saved D4 results retain their original filings and estimates. A company without a saved D4 result runs the existing question-preparation, retrieval and review prompts against the local model.
-
-## Optional TNIC Top30
-
-The offline Strategy B comparison looks for `AZALEA_DATA_DIR/tnic_top30.json`. Without it, TF-IDF, Business embedding and complete SIC3 membership still run; the result records that TNIC was skipped. An incompatible present artifact fails visibly. Historical `intent_rankings.json` files are ignored by the chat UI.
-
-Prepare the optional TNIC artifact **once**, outside query time, using the original [TNIC3 archive](https://hobergphillips.tuck.dartmouth.edu/tnic_basedata.html):
-
-```bash
-python scripts/prepare_tnic.py \
-  --archive /absolute/path/to/tnic3_data.zip \
-  --manifest "$AZALEA_DATA_DIR/candidate_manifest.json" \
-  --output "$AZALEA_DATA_DIR/tnic_top30.json"
-```
-
-The ZIP must contain `tnic3_data.txt` with year, gvkey1, gvkey2 and score columns. The script selects 2023, removes self-pairs and peers outside the candidate manifest, skips missing scores, then keeps at most 30 peers per target by score descending/GVKEY ascending. Uncovered targets keep empty lists. Duplicate eligible pairs are rejected. The runtime verifies the year, cohort hash, unique nonself membership and ordering. The artifact records its source archive SHA256.
-
-The supplied TNIC score establishes its nomination order; it is not blended with Semantic scores. The pre-existing SQLite peers table stores only Top10 and is not substituted for this Top30 artifact. TNIC 2023 availability is not asserted to be historically known at each 2023 filing date; this release is a frozen descriptive prototype, not a point-in-time backtest.
-
-Keep the generated JSON with the data on HPC or the runtime host; do not commit the source archive or generated data. Current cohort manifests and vector indexes are externally prepared inputs; this repository does not rebuild them from raw SEC filings.
 
 SEC quarterly archives are required for financial comparisons even if a derived financial cache has been copied. Cache reuse is tied to the manifest and archive signatures; copying a cache alone is insufficient.
 

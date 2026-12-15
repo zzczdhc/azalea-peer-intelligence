@@ -8,4 +8,4 @@ That experiment selected between a frozen base ranker and a broader coverage ran
 
 Its exporter consumes externally stored research artifacts, validates source identities, and emits a separate ranking artifact. Historical source-index hashes and cohort membership must match; answer labels are not runtime inputs. Experiment-specific ranks, judgments, budgets and result tables remain outside this repository.
 
-Use [data-layout.md](data-layout.md) and [data-schema.md](data-schema.md) to prepare inputs for the active B implementation. No intent-ranking artifact is required.
+Use [data-layout.md](data-layout.md) and [data-schema.md](data-schema.md) to prepare inputs for the current full-corpus implementation. No intent-ranking artifact is required.

@@ -7,13 +7,12 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
-from .chat_engine import CHAT_PROTOCOL, POLICY as REVIEW_POLICY, ChatEngine
+from .chat_engine import CHAT_PROTOCOL, POLICY, ChatEngine
 from .engine import Cancelled, SECTIONS
 from .text_evidence import complete_sentence_span
 
 
 STRATEGY = 'full-universe-semantic-top5-cap2'
-POLICY = {key: REVIEW_POLICY[key] for key in ('review_limit', 'result_cap')}
 
 
 class PackedSemantic:

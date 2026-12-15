@@ -8,7 +8,6 @@ import numpy as np
 
 from peer_lab.engine import SECTIONS
 from peer_lab.full_semantic import FullUniverseChatEngine, PackedSemantic
-from peer_lab.strategy_b import semantic_order
 
 
 class PackedSemanticTests(TestCase):
@@ -26,7 +25,7 @@ class PackedSemanticTests(TestCase):
         self.assertEqual((excerpt['chunk_start'], excerpt['chunk_end']), (chunk_start, chunk_end))
         self.assertEqual(excerpt['score'], match['score'])
 
-    def test_matches_original_scoring_and_reuses_packed_vectors(self):
+    def test_ranks_every_company_with_source_caps_and_reuses_vectors(self):
         query = np.zeros(768)
         query[0] = 1
         inputs = [
@@ -48,12 +47,14 @@ class PackedSemanticTests(TestCase):
             anchors=lambda *args: (anchors, []),
         )
         cancelled = lambda: False
-        expected, expected_scores, *_ = semantic_order(engine, 1, 'question', range(1, 5), Mock(), cancelled)
+        expected = [4, 2, 3]
+        expected_scores = [(.95 + .65 + .58 + .52 + .51) / 5,
+                           (.9 + .8 + .5 + .45 + .3) / 5, .4]
         with TemporaryDirectory() as cache:
             packed = PackedSemantic(engine, Path(cache))
             order, scores = packed.rank(1, query, anchors, cancelled)
             self.assertEqual(order, expected)
-            np.testing.assert_allclose(scores, [expected_scores[g] for g in expected], rtol=0, atol=1e-15)
+            np.testing.assert_allclose(scores, expected_scores, rtol=0, atol=1e-15)
             for index in sections.values():
                 index.vectors.reset_mock()
             reopened = PackedSemantic(engine, Path(cache))

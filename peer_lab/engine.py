@@ -23,23 +23,6 @@ REVISION = 'a5beb1e3e68b9ab74eb54cfd186867f64f240e1a'
 PROTOCOL = 'peer-lab-v6-semantic-peer-screening'
 SECTIONS = ('business', 'risk', 'mda')
 SECTION_NAMES = {'business': 'Business', 'risk': 'Risk Factors', 'mda': 'MD&A'}
-METHODS = {
-    'tfidf': {'name': '全文 TF-IDF', 'ranked': True, 'question_aware': False,
-              'description': '目标与候选完整 Business 的 TF-IDF cosine。'},
-    'sic3': {'name': 'SIC 三位组', 'ranked': False, 'question_aware': False,
-             'description': '同份年报 SIC 前三位相同的全部成员；组内无相关性排名，不参与 RRF。'},
-    'dense': {'name': 'Business 全文 embedding', 'ranked': True, 'question_aware': False,
-              'description': '目标与候选原有完整 Business BGE 向量的 cosine。'},
-    'semantic': {'name': 'Semantic Business', 'ranked': True, 'question_aware': True,
-                 'description': '语义段；0.7×问题相似度 + 0.3×目标业务锚点相似度；公司取最高段。'},
-    'fixed100': {'name': '100词 Business', 'ranked': True, 'question_aware': True,
-                 'description': '固定100词段；同一0.7/0.3公式；公司取最高段。'},
-    'semantic_cap2': {'name': 'Semantic · Top5 cap2', 'ranked': True, 'question_aware': True,
-                      'description': 'Business/Risk/MD&A 合并取最多5段，每来源最多2段，按0.7/0.3段分求均值。'},
-    'fixed100_cap2': {'name': '100词 · Top5 cap2', 'ranked': True, 'question_aware': True,
-                      'description': '固定100词；三来源取最多5段，每来源最多2段，按0.7/0.3段分求均值。'},
-}
-DEFAULT_METHODS = ('tfidf', 'sic3', 'dense', 'semantic', 'semantic_cap2')
 
 
 def digest(path):
@@ -64,24 +47,6 @@ def cap_hits(hits, count=5, cap=2):
             if len(selected) == count:
                 break
     return selected
-
-
-def rrf(rankings, limit, k=60):
-    scores, membership = defaultdict(float), defaultdict(dict)
-    for method, rows in rankings.items():
-        if not METHODS[method]['ranked']:
-            continue
-        seen = set()
-        for rank, row in enumerate(rows, 1):
-            g = row['gvkey']
-            if g in seen:
-                raise ValueError('A company occurs twice in a recall channel')
-            seen.add(g)
-            scores[g] += 1.0 / (k + rank)
-            membership[g][method] = {'rank': rank, 'score': row['score']}
-    ordered = sorted(scores, key=lambda g: (-scores[g], g))
-    return [{'gvkey': g, 'rrf_score': scores[g], 'rrf_rank': rank,
-             'channels': membership[g]} for rank, g in enumerate(ordered[:limit], 1)]
 
 
 class Cancelled(Exception):
@@ -151,7 +116,6 @@ class PeerEngine:
         self.models = Path(os.environ.get('AZALEA_MODEL_DIR', self.workspace / 'models')).resolve()
         self.manifest_path = self.eval_root / 'candidate_manifest.json'
         self.manifest_hash = digest(self.manifest_path)
-        self.base_manifest_hash = self.manifest_hash
         manifest = read_json(self.manifest_path)
         self.companies = {int(c['gvkey']): dict(c) for c in manifest['candidates']}
         count = len(manifest['candidates'])
@@ -159,7 +123,6 @@ class PeerEngine:
                 or len({int(c['cik']) for c in self.companies.values()}) != count
                 or manifest.get('candidate_count', count) != count):
             raise ValueError('The company manifest must contain distinct issuers and match its candidate count.')
-        self.base_company_ids = tuple(self.companies)
         with self.db() as db:
             facts = {a: (name, str(sic).zfill(4)) for a, name, sic in
                      db.execute('SELECT adsh,filing_name,sic FROM sic_filings')}
@@ -186,8 +149,6 @@ class PeerEngine:
         self.llm_cache_namespace = openai_client.cache_namespace if openai_client else None
         self.encoder = None
         self.encoder_lock = threading.Lock()
-        self.tfidf_vectors = None
-        self.dense_vectors = None
 
     def db(self):
         return sqlite3.connect((self.data / 'tnic.sqlite').as_uri() + '?mode=ro', uri=True)
@@ -200,11 +161,12 @@ class PeerEngine:
                 'period': c['period'], 'source_url': f'https://www.sec.gov/Archives/edgar/data/{cik}/{c["adsh"].replace("-", "")}/{c["adsh"]}-index.htm'}
 
     def metadata(self):
-        return {'protocol': PROTOCOL, 'methods': METHODS, 'active_methods': list(DEFAULT_METHODS), 'company_count': len(self.companies),
+        return {'protocol': PROTOCOL, 'methods': {'semantic_cap2': {'name': 'Semantic three-source Top 5 cap 2', 'ranked': True,
+                                              'question_aware': True}},
+                'active_methods': ['semantic_cap2'], 'company_count': len(self.companies),
                 'companies': sorted([self.company(g) for g in self.companies], key=lambda c: c['name']),
                 'coverage': {m: {s: {'companies': len(i.rows), 'chunks': i.chunk_count}
                                   for s, i in indexes.items()} for m, indexes in self.indices.items()},
-                'defaults': {'recall_k': 30, 'review_k': 50, 'target': 3062},
                 'cohort': '2023年提交的年报；各公司实际财年不同；名称与代码来自冻结历史资料。',
                 'presets': [
                     {'target': 3062, 'label': 'Cintas · 制服租赁',
@@ -308,29 +270,6 @@ class PeerEngine:
             vector = hidden[0, 0].astype(np.float64)
             return vector / np.linalg.norm(vector)
 
-    def baseline_scores(self, target, method):
-        if method == 'tfidf':
-            from baseline.text_similarity import cosine
-            if self.tfidf_vectors is None:
-                with self.db() as db:
-                    self.tfidf_vectors = {g: json.loads(v) for g, v in
-                                          db.execute('SELECT gvkey,vector FROM text_vectors WHERE year=2023')}
-                if self.tfidf_vectors.keys() != self.companies.keys():
-                    raise ValueError('TF-IDF and candidate universe do not agree')
-            vectors = self.tfidf_vectors
-            return {g: cosine(vectors[target], v) for g, v in vectors.items() if g != target}
-        from baseline.dense import _load
-        if self.dense_vectors is None:
-            _, corpus = _load(self.data, 2023, 'business')
-            if corpus.keys() != self.companies.keys():
-                raise ValueError('Dense Business and candidate universe do not agree')
-            for g, (_, accession, _) in corpus.items():
-                if accession != self.companies[g]['adsh']:
-                    raise ValueError('Dense Business source accession mismatch')
-            self.dense_vectors = {g: np.asarray(v, dtype=np.float64) for g, (v, _, _) in corpus.items()}
-        v = self.dense_vectors
-        return {g: float(np.clip(v[target] @ a, -1, 1)) for g, a in v.items() if g != target}
-
     def anchors(self, target, q, mode):
         result, displayed = {}, []
         for section, index in self.indices[mode].items():
@@ -392,108 +331,6 @@ class PeerEngine:
         q = self.encode(question)
         anchors, _ = self.anchors(target, q, 'semantic')
         return self.evidence_bundle(target, q, anchors, 'T')
-
-    def retrieve(self, target, question, methods, recall_k, review_k, update, cancelled):
-        started = time.monotonic()
-        q = self.encode(question)
-        scores, hits_by_mode, anchors_by_mode, displayed_anchors = {}, {}, {}, {}
-        for method in ('tfidf', 'dense'):
-            if method in methods:
-                update(f'计算 {METHODS[method]["name"]}…')
-                scores[method] = self.baseline_scores(target, method)
-        all_g = sorted(self.companies)
-        for mode in ('semantic', 'fixed100'):
-            wanted = {m for m in (mode, mode + '_cap2') if m in methods}
-            if not wanted:
-                continue
-            anchors, shown = self.anchors(target, q, mode)
-            anchors_by_mode[mode] = anchors
-            displayed_anchors[mode] = shown
-            rows = {m: {} for m in wanted}
-            hit_map = {}
-            for position, g in enumerate(all_g):
-                if cancelled():
-                    raise Cancelled()
-                if position % 150 == 0:
-                    update(f'{mode} 段落打分：{position:,} / {len(all_g):,} 家', scan_done=position, scan_total=len(all_g))
-                if g == target:
-                    continue
-                all_hits, best_business = [], None
-                for si, section in enumerate(SECTIONS):
-                    if section != 'business' and mode + '_cap2' not in wanted:
-                        continue
-                    index = self.indices[mode][section]
-                    if g not in index.rows:
-                        continue
-                    v = index.vectors(g)
-                    # Float64 matches the frozen evaluators' normalized scoring.
-                    components = np.asarray(v, dtype=np.float64) @ np.stack((q, anchors[section]), axis=1)
-                    weighted = .7 * components[:, 0] + .3 * components[:, 1]
-                    order = np.argsort(-weighted, kind='stable')[:2]
-                    chosen = [(float(weighted[j]), si, int(j), float(components[j, 0]), float(components[j, 1])) for j in order]
-                    if section == 'business':
-                        best_business = chosen[0]
-                    all_hits.extend(chosen)
-                capped = cap_hits(all_hits)
-                hit_map[g] = {'best': best_business, 'cap2': capped}
-                if mode in wanted:
-                    rows[mode][g] = best_business[0]
-                if mode + '_cap2' in wanted:
-                    rows[mode + '_cap2'][g] = sum(h[0] for h in capped) / len(capped)
-            scores.update(rows)
-            hits_by_mode[mode] = hit_map
-        sic = [g for g in all_g if g != target and self.companies[g]['sic3'] == self.companies[target]['sic3']]
-        rankings, method_results, full_rankings = {}, {}, {}
-        for method in methods:
-            if method == 'sic3':
-                members = [dict(self.company(g), in_target_sic3=True) for g in sorted(sic, key=lambda g: self.companies[g]['name'])]
-                method_results[method] = {'rows': members, 'total': len(members), 'ranked': False,
-                                          'description': METHODS[method]['description']}
-                continue
-            ordered = sorted(scores[method], key=lambda g: (-scores[method][g], g))
-            full_rankings[method] = [{'gvkey': g, 'rank': n, 'score': scores[method][g]} for n, g in enumerate(ordered, 1)]
-            rows = [dict(self.company(g), rank=n, score=scores[method][g], in_target_sic3=g in sic)
-                    for n, g in enumerate(ordered[:recall_k], 1)]
-            rankings[method] = rows
-            method_results[method] = {'rows': rows, 'total': len(ordered), 'ranked': True,
-                                      'description': METHODS[method]['description']}
-        fused = rrf(rankings, review_k)
-        union = {r['gvkey'] for rows in rankings.values() for r in rows}
-        if not fused:
-            raise ValueError('请选择至少一种有排名的方法；SIC是成员组，不能单独进行RRF名次融合。')
-        # All shortlisted companies receive the same evidence extraction, regardless of nomination channel.
-        sem_anchor = anchors_by_mode.get('semantic')
-        if sem_anchor is None:
-            sem_anchor, shown = self.anchors(target, q, 'semantic')
-            displayed_anchors['semantic'] = shown
-        candidates = []
-        for n, item in enumerate(fused):
-            if cancelled():
-                raise Cancelled()
-            g = item['gvkey']
-            update(f'为融合候选提取原文：{n + 1} / {len(fused)}')
-            ev = self.evidence_bundle(g, q, sem_anchor)
-            candidate = dict(self.company(g), **{k: v for k, v in item.items() if k != 'gvkey'},
-                             in_target_sic3=g in sic, evidence=ev, review=None)
-            candidates.append(candidate)
-        # Give each raw method its own source witnesses; these are retrieval evidence, not a peer certification.
-        for method, result in method_results.items():
-            for row in result['rows']:
-                if method.startswith(('semantic', 'fixed100')):
-                    mode = 'semantic' if method.startswith('semantic') else 'fixed100'
-                    records = hits_by_mode[mode][row['gvkey']]
-                    raw_hits = records['cap2'] if method.endswith('cap2') else [records['best']]
-                    row['evidence'] = [self.evidence(mode, SECTIONS[h[1]], row['gvkey'], h[2], 0) for h in raw_hits]
-        return {'target': self.company(target), 'question_en': question, 'methods': method_results,
-                'candidates': candidates, 'anchors': displayed_anchors,
-                'target_evidence': self.evidence_bundle(target, q, sem_anchor, 'T'),
-                'full_rankings': full_rankings, 'union_count': len(union), 'sic_count': len(sic),
-                'recall_k': recall_k, 'review_k': review_k, 'rrf_k': 60,
-                'retrieval_seconds': time.monotonic() - started,
-                'protocol': PROTOCOL, 'manifest_sha256': self.manifest_hash,
-                'index_hashes': {m: {s: i.hash for s, i in idx.items()} for m, idx in self.indices.items()},
-                'method_note': f'{len(rankings)}种有序方法等权RRF；SIC完整成员单独展示，不伪造排名；段落召回采用Semantic chunk。',
-                'review_note': 'LLM仅核验所给片段；片段缺证不等于公司没有该业务。模型判断并非人工金标准。'}
 
     def review_company(self, candidate, question, criteria, target, target_evidence):
         system = '''你是根据年报证据筛选同行的分析员。返回一个JSON对象。
