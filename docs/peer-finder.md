@@ -4,6 +4,14 @@ Custom questions use full-universe Semantic ranking followed by source-based rev
 
 The live fixed D4 question describes products, customers and revenue model from the target's filing. With rewrite enabled, it uses the pinned [D4 prompt](../peer_lab/d4_rewrite.txt) and ranks each of those three fields separately before averaging. With rewrite disabled, it retrieves directly from the question. Run records include the prompt hash, excerpts, generated text and full ranking. Archived D4 comparisons use their original corpus, model and reviews. Supply their prepared result directory with `--d4-run` to open them from the Evaluation tab.
 
+## Request flow in the code
+
+1. The browser submits a target company, question mode, and rewrite and review options to `POST /api/jobs`. It polls `GET /api/jobs/<id>` and displays progress, results and filing links. [Browser code](../peer_lab/chat.js) · [Job orchestration](../peer_lab/chat_server.py)
+2. For a custom question, the app prepares a Semantic search query and review criteria, then ranks the available company corpus. With rewrite disabled, the question supplies the retrieval query directly. [Question preparation](../peer_lab/criterion_review.py) · [Custom retrieval](../peer_lab/full_semantic.py)
+3. The query selects a target anchor in each available 10-K section. The ranker combines query and anchor similarities for each candidate passage, then aggregates the highest scores by company. [Anchor selection](../peer_lab/engine.py) · [Passage and company ranking](../peer_lab/full_semantic.py)
+4. Fixed D4 with rewrite enabled prepares separate product, customer and revenue-model queries and averages their company scores. Saved D4 results are available from the Evaluation tab when the corresponding artifacts are configured. [D4 query preparation](../peer_lab/d4_live.py) · [Saved D4 results](../peer_lab/d4_snapshot.py)
+5. With review enabled, the LLM checks the selected companies against the criteria using bounded filing excerpts. With review disabled, the UI displays the retrieval ranking and its supporting passages. Financial comparisons join displayed peers to the underlying filing accessions. [Review checks](../peer_lab/criterion_review.py) · [Financial benchmarks](../peer_lab/financials.py)
+
 ## Strategy B comparison
 
 Strategy B uses the following nomination routes before passage ranking. The offline comparison still uses this pipeline.
@@ -46,7 +54,7 @@ For each eligible candidate:
 
 **Top5 means five text chunks, not five companies. Cap2 means two chunks per section, not two peers.** Missing candidate sections add no artificial zeroes; average the chunks actually selected. A missing target section uses its Business anchor, which is recorded as a fallback rather than presented as evidence from the missing section. Chunk ties use section order Business, Risk, MD&A, then chunk position.
 
-Rank companies by descending Semantic company score, then ascending GVKEY. The UI sends the full-universe Top20 to the reviewer. For offline comparison, `retrieve_b(..., limit=10|20|30|50)` exposes the same score on Strategy B's pool.
+Rank companies by descending Semantic company score, then ascending GVKEY. With review enabled, the UI sends the full-universe Top20 to the reviewer by default. The user can change the candidate limit. For offline comparison, `retrieve_b(..., limit=10|20|30|50)` exposes the same score on Strategy B's pool.
 
 The question encoder and stored vectors use `BAAI/bge-base-en-v1.5`, revision `a5beb1e3e68b9ab74eb54cfd186867f64f240e1a`. Corpus embeddings are prepared offline. The UI caches one packed matrix per section under `outputs/peer-chat/packed-semantic/` and reuses it when the source indexes match. At query time, it encodes the question, chooses target anchors, and calculates similarities in batches.
 

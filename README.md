@@ -25,11 +25,17 @@ Prepare the [runtime data and query encoder](docs/data-layout.md) before launchi
 
 Open [Peer Finder](http://127.0.0.1:8779/). The server listens on loopback. Data, models, credentials, generated reports and saved runs are stored separately. Use `--workspace` to change the workspace for generated results and `--d4-run` to load a prepared evaluation.
 
-## Code and documentation
+## Implementation
 
-- `peer_lab/` serves the UI, ranks filing passages, screens candidates and matches financial statements by filing accession. See [methods and financial comparisons](docs/peer-finder.md), [data schemas](docs/data-schema.md) and [offline evaluation](docs/evaluation.md).
-- `baseline/` builds and compares independent descriptive rankings. See the [explorer setup and methods](baseline/README.md) and [HPC embedding script](scripts/hpc/README.md).
-- `azalea_edgar/` provides the [filing reader and ingestion tools](docs/edgar.md). The collector and peer indexes use separate preparation workflows.
+**Peer Finder** chooses target 10-K passages that are most similar to the question. It then scores candidate passages using 70% question-to-passage similarity and 30% target-passage-to-candidate-passage similarity. Company scores average up to five passages, with a maximum of two from any one section. An optional LLM review checks the ranked companies against the question using citations from both filings. [Algorithm and code walkthrough](docs/peer-finder.md)
+
+| Part | Source | Documentation |
+| --- | --- | --- |
+| Peer Finder UI | [HTML](peer_lab/chat.html), [JavaScript](peer_lab/chat.js), [CSS](peer_lab/chat.css) | [Runtime setup](#run-peer-finder) |
+| Retrieval and D4 | [Anchor selection](peer_lab/engine.py), [Semantic ranking](peer_lab/full_semantic.py), [D4 profile](peer_lab/d4_live.py), [offline Strategy B](peer_lab/strategy_b.py) | [Algorithm and code walkthrough](docs/peer-finder.md) |
+| Filing evidence and financials | [Review criteria](peer_lab/criterion_review.py), [financial benchmarks](peer_lab/financials.py) | [Data schemas](docs/data-schema.md), [offline evaluation](docs/evaluation.md) |
+| Baseline Explorer | [HTML](baseline/explorer.html), [server](baseline/serve.py) | [Baseline README](baseline/README.md), [HPC embedding script](scripts/hpc/README.md) |
+| EDGAR reader | [UI](azalea_edgar/static/index.html), [server](azalea_edgar/web.py) | [EDGAR guide](docs/edgar.md) |
 
 ## Verify the implementation
 
