@@ -20,14 +20,14 @@ The reference corpus contains one selected annual filing per issuer. The company
 | Risk Factors | Item 1A |
 | Management’s Discussion and Analysis (MD&A) | Item 7 |
 
-**Semantic chunking runs offline.** The builder splits each section into sentence units and embeds windows of up to three sentences. It measures cosine distance between adjacent windows and adds a boundary where that distance is above the document’s 90th percentile. A length safeguard caps each final chunk at 510 content tokens. The chunks are contiguous and preserve the original text and character offsets. Each chunk has a 768-dimensional normalized vector from `BAAI/bge-base-en-v1.5`. [Chunking code](peer_lab/semantic_chunks.py) · [Index format](docs/data-schema.md#semantic-indexes-chunks-and-vectors)
+**Semantic chunking runs offline.** The builder splits each section into sentence units and embeds windows of up to three sentences. It measures cosine distance between adjacent windows and adds a boundary where that distance is above the document’s 90th percentile. A length safeguard caps each final chunk at 510 content tokens. The chunks are contiguous and preserve the original text and character offsets. Each chunk has a 768-dimensional normalized vector from `BAAI/bge-base-en-v1.5`. [Build the section indexes](docs/data-layout.md#build-semantic-section-indexes) · [How chunk boundaries are chosen](docs/peer-finder.md#from-section-text-to-semantic-chunks) · [Index format](docs/data-schema.md#semantic-indexes-chunks-and-vectors) · [Chunking code](peer_lab/semantic_chunks.py)
 
 ### 2. Turn the question into a search
 
 - **Custom question.** Enter a business question and optional criteria. The LLM rewrite can turn it into a concise English retrieval query and explicit review criteria. With rewrite disabled, the app searches using the submitted question and criteria.
 - **Fixed D4.** Compare what the target sells, who buys it, and how it earns revenue. With rewrite enabled, the model builds one search description for each dimension. The ranker scores the full corpus for each dimension and averages the three company scores. With rewrite disabled, it searches using the fixed question directly.
 
-The ranking stage encodes the retrieval query with the same BGE model used for the filing chunks. [Custom question and review prompts](peer_lab/criterion_review.py) · [D4 rewrite prompt](peer_lab/d4_rewrite.txt) · [D4 implementation](peer_lab/d4_live.py)
+The ranking stage encodes the retrieval query with the same BGE model used for the filing chunks. [Question modes and settings](docs/peer-finder.md#question-modes-and-settings) · [Custom question and review prompts](peer_lab/criterion_review.py) · [D4 rewrite prompt](peer_lab/d4_rewrite.txt) · [D4 implementation](peer_lab/d4_live.py)
 
 ### 3. Rank all eligible companies
 
@@ -40,14 +40,14 @@ chunk score = 0.70 × cosine(question, candidate chunk)
 
 For each company, take its best **five chunks in total**, with **at most two from any one section**, and average their scores. This is **Semantic three-source Top 5 cap 2**. If a candidate has fewer usable chunks, average those available. For custom search, an unavailable target section uses the target’s Business anchor. Companies sort by descending score with ascending GVKEY as the tie-breaker.
 
-The ranker scores every eligible company in the index except the target. **Top K is applied after all companies are ranked.** The exported run includes the full company order. [Anchor selection and source evidence](peer_lab/engine.py) · [Ranking code](peer_lab/full_semantic.py)
+The ranker scores every eligible company in the index except the target. **Top K is applied after all companies are ranked.** The exported run includes the full company order. [Scoring and missing-section rules](docs/peer-finder.md#fine-ranking-semantic-three-source-top5-cap2) · [Anchor selection and source evidence](peer_lab/engine.py) · [Ranking code](peer_lab/full_semantic.py)
 
 ### 4. Review evidence and compare financials
 
 - **Retrieval only.** Display the first K companies in Semantic order with their supporting 10-K passages. K defaults to 10.
 - **LLM review.** Send the first K companies to the model, with K defaulting to 20. It checks each business criterion against excerpts from both companies. The backend validates citation IDs and downgrades unsupported judgments to insufficient evidence when a required citation is missing. Up to 10 companies meeting at least one criterion are shown, ordered by criteria met and then by Semantic rank. The screening record includes reviews for the whole submitted shortlist.
 
-Financial figures use the **same filing accessions** as the business evidence. The panel shows the target, the selected peers, their median, the target-to-median gap, and coverage per metric. Removing a peer from the financial panel recomputes those figures. [Review and financial methods](docs/peer-finder.md)
+Financial figures use the **same filing accessions** as the business evidence. The panel shows the target, the selected peers, their median, the target-to-median gap, and coverage per metric. Removing a peer from the financial panel recomputes those figures. [How the LLM checks evidence](docs/peer-finder.md#llm-screening-and-ranking) · [LLM interfaces and prompts](docs/peer-finder.md#llm-providers-and-prompts) · [How financial figures are compared](docs/peer-finder.md#financial-comparisons)
 
 ## Run Peer Finder
 

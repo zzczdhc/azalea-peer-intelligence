@@ -16,6 +16,18 @@ The offline builder takes the supplied Item 1, Item 1A and Item 7 section text a
 4. Fixed D4 with rewrite enabled prepares separate product, customer and revenue-model queries and averages their company scores. Saved D4 results are available from the Evaluation tab when the corresponding artifacts are configured. [D4 query preparation](../peer_lab/d4_live.py) · [Saved D4 results](../peer_lab/d4_snapshot.py)
 5. With review enabled, the LLM checks the selected companies against the criteria using bounded filing excerpts. With review disabled, the UI displays the retrieval ranking and its supporting passages. Financial comparisons join displayed peers to the underlying filing accessions. [Review checks](../peer_lab/criterion_review.py) · [Financial benchmarks](../peer_lab/financials.py)
 
+## Question modes and settings
+
+| Setting | Effect |
+| --- | --- |
+| Custom question | Type a question and optionally add criteria. Example questions prefill the form with a target and question. |
+| Fixed D4 | Compare the target company by products and services, customers, and revenue model. |
+| Rewrite before retrieval | In Custom mode, ask the model to form a retrieval query and business criteria. In Fixed D4 mode, ask it to form three separate retrieval queries. Turn rewrite off to send the supplied question directly to the encoder. |
+| Review after retrieval | Send the Top K from the Semantic ranking to an LLM for source-based review. This switch works independently of rewrite. |
+| Top K | Set how many companies to show in retrieval-only mode or send to review. Set an integer from 1 to 100. The app defaults to 10 without review and 20 with review. |
+
+For a model-free run, choose a company, turn both LLM switches off, and submit an English question such as “Which companies design and sell memory chips?” Open **Matched semantic chunks** on a result card to see the ranked passages and jump to their source. [Browser controls](../peer_lab/chat.html) · [Job request format](data-schema.md#question-and-result-interfaces)
+
 ## Fine ranking: Semantic three-source Top5 cap2
 
 Reuse the precomputed Semantic chunk vectors from **Business, Risk Factors and MD&A**. These three sections supply the passages for a single company ranking.
