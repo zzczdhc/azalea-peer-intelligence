@@ -219,11 +219,17 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Local data and generated baseline outputs
+# Runtime data, model weights, generated results and machine-local configuration
 /data/
+/models/
 /outputs/
-
-# Local configuration, generated previews and platform files
 .env*
+config.local.json
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+*.npy
+*.npz
+*.gguf
 .DS_Store
-/sites/

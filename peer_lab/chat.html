@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Azalea · Peer Finder</title><link rel="stylesheet" href="/chat.css"><script src="/financial_charts.js" defer></script><script src="/financial_driver_ui.js" defer></script><script src="/margin_history.js" defer></script><script src="/gross_margin_forecast.js" defer></script><script src="/financials.js" defer></script><script src="/chat.js" defer></script></head>
+<body><header class="masthead"><div class="masthead-inner"><a class="brand" href="/"><strong>AZALEA</strong><span>Peer Finder</span></a><div class="header-right"><span id="model-status" class="model-status">Connecting to review model</span><span class="cohort">2023 filing snapshot</span><button id="open-evaluation" class="evaluation-button" type="button" aria-haspopup="dialog" aria-controls="d4-evaluation" hidden>Evaluation</button></div></div></header>
+<dialog id="d4-evaluation" class="evaluation-drawer" aria-labelledby="evaluation-title">
+<div class="evaluation-heading"><div><h2 id="evaluation-title">2024–2025 evaluation</h2><p>30 target companies · Saved results</p></div><form method="dialog"><button class="evaluation-button" autofocus>Close</button></form></div>
+<details class="saved-peer-results"><summary>Saved peer results</summary><p class="finance-note">Open a completed comparison from the 30-company evaluation.</p><label for="saved-company">Company</label><select id="saved-company"><option value="">Choose a company…</option></select><button id="open-saved-peers" class="evaluation-button" type="button">Open saved peers</button><p id="saved-peer-error" class="error" role="alert"></p></details>
+<p class="finance-note">Cross-sectional R² on each period’s common eligible targets. Stocks use 24 monthly total returns. The gross margin sample was below the 10-target threshold.</p>
+<div class="finance-table-wrap" tabindex="0" role="region" aria-label="Evaluation results"><table class="finance-table" id="d4-evaluation-table"></table></div>
+</dialog>
+<main><section class="intro"><h1>Find comparable companies</h1><p>Find peers in SEC filings and compare their financials.</p></section>
+<div class="workspace"><aside class="question-panel"><form id="ask-form"><h2 class="panel-caption">Search setup</h2><label for="company">Company to compare</label><input id="company" list="companies" autocomplete="off" placeholder="Search by company name or ticker" required><datalist id="companies"></datalist>
+<fieldset class="llm-options question-mode"><legend>Question mode</legend>
+<label for="d4-benchmark"><input id="d4-benchmark" name="question-mode" type="radio" value="d4" checked><span><strong>Fixed D4 question</strong><small>Compare products and services, customers, and revenue model.</small></span></label>
+<label for="custom-question"><input id="custom-question" name="question-mode" type="radio" value="custom"><span><strong>Custom question</strong><small>Write your own business question.</small></span></label>
+</fieldset>
+<label for="question">Which business should we compare?</label><textarea id="question" rows="4" maxlength="2500" required placeholder="Which companies sell smart utility meters and meter-data software?"></textarea><div id="question-examples"><label for="examples">Try a business question</label><select id="examples"><option value="">Choose an example…</option></select></div><details class="optional" id="additional-criteria"><summary>Additional criteria (optional)</summary><textarea id="criteria" rows="3" maxlength="3000" aria-label="Additional criteria" placeholder="For example: Allow adjacent business models, but explain their differences."></textarea></details>
+<fieldset class="llm-options" id="llm-options"><legend>LLM stages</legend>
+<label for="llm-rewrite"><input id="llm-rewrite" type="checkbox" checked aria-describedby="rewrite-help"><span><strong>Rewrite before retrieval</strong><small id="rewrite-help">Use the model to form a search query.</small></span></label>
+<label for="llm-review"><input id="llm-review" type="checkbox" checked aria-describedby="review-help"><span><strong>Review after retrieval</strong><small id="review-help">Review Top K and show up to 10 matches.</small></span></label>
+</fieldset>
+<div class="top-k-setting" id="top-k-setting"><label for="top-k">Top K companies</label><input id="top-k" type="number" min="1" step="1" inputmode="numeric"></div>
+<button id="ask" type="submit" disabled>Loading companies… <span>↗</span></button><button id="cancel" type="button" class="cancel" hidden>Stop and keep completed results</button><p id="form-error" role="alert" class="error"></p></form><div id="history" class="history" hidden><h3 class="panel-caption">Recent questions</h3><div id="history-list"></div></div></aside>
+<section class="answer-panel" aria-label="Peer results"><div id="empty" class="empty"><h2>Peer results</h2><p>Choose a company, then use the fixed D4 question or write your own.</p></div><div id="answer" hidden><div class="answer-head"><h2 id="answer-title">Finding comparable companies</h2><a id="download" class="download" href="#" hidden>Export results ↓</a></div><p id="asked-question" class="asked-question"></p><p id="run-mode" class="run-mode"></p><div id="progress" class="progress" role="status"><span id="spinner" class="spinner"></span><p id="progress-text"></p></div><div class="result-stats"><div><strong id="peer-count">0<span> / 10</span></strong><small id="peer-count-label">Candidates shown</small></div><div><strong id="review-count">0</strong><small>Companies reviewed</small></div><div><strong id="round-label">Shortlist</strong><small id="round-note">Up to 20 candidates</small></div></div><p id="outcome" class="outcome" hidden></p>
+<nav class="result-nav" id="result-nav" aria-label="Result sections" hidden><a id="peers-link" href="#peer-list">Companies</a><a id="financials-link" href="#financials">Financial benchmark</a><a id="audit-link" href="#audit">Screening record</a></nav>
+<details id="d4-profile" class="scope" hidden><summary>Target business profile</summary><div id="d4-profile-fields"></div></details>
+<div id="peer-list" class="peer-list"></div>
+<section id="financials" class="financials" aria-labelledby="finance-title" hidden>
+<div class="finance-heading"><div><div class="eyebrow">FINANCIAL BENCHMARK</div><h3 id="finance-title">How does the company compare?</h3></div><span class="finance-badge">Company-wide</span></div>
+<p id="finance-status" class="finance-status" role="status"></p><button id="finance-retry" class="finance-retry" type="button" hidden>Retry financial comparison</button>
+<div id="finance-content" hidden><p id="finance-scope" class="finance-scope"></p>
+<section id="margin-change" class="finance-chart-panel" aria-labelledby="margin-change-title" hidden>
+<div class="finance-chart-heading"><div><h4 id="margin-change-title">Micron’s operating margin decline</h4><p>FY2022–FY2023 actuals · Same companies in both years</p></div></div>
+<div id="margin-change-chart" role="group" aria-label="Changes in operating margin in percentage points"></div>
+<div id="margin-change-gaps" class="margin-change-grid" aria-live="polite"></div>
+<p class="finance-note">Operating margin = operating income ÷ revenue. Each benchmark is the median of individual company changes. Counts show coverage among selected D4 candidates and SIC3 peers in the 2023 company universe. Fiscal years use the dates in each annual report, including FY2023 reports filed in 2024.</p>
+<div class="margin-change-reading">
+<div><h5>Why Micron’s margin fell</h5>
+<p>Manually reviewed from Micron’s FY2023 10-K. The income statement shows how much of the operating margin decline came from gross margin and how much came from a higher operating expense share.</p>
+<div class="finance-table-wrap" tabindex="0" role="region" aria-label="Micron’s operating margin breakdown"><table class="finance-table">
+<thead><tr><th scope="col">Percent of revenue</th><th scope="col">FY2022</th><th scope="col">FY2023</th><th scope="col">Effect on operating margin</th></tr></thead>
+<tbody><tr><th scope="row">Gross margin</th><td>45.2%</td><td>−9.1%</td><td>−54.3 pp</td></tr>
+<tr><th scope="row">Net operating expenses</th><td>13.6%</td><td>27.9%</td><td>−14.2 pp</td></tr>
+<tr class="finance-target-row"><th scope="row">Operating margin</th><td>31.5%</td><td>−37.0%</td><td>−68.5 pp</td></tr></tbody></table></div>
+<p><strong>Memory pricing squeezed gross margin.</strong> Micron reported DRAM sales down 51% and NAND sales down 46%, primarily because selling prices fell. At the consolidated level, revenue nearly halved and cost of goods sold edged up from $16.86 billion to $16.96 billion.</p>
+<p><strong>Inventory and factory costs added pressure.</strong> Inventory write-downs had a $987 million net impact after $844 million of lower costs on sales of previously written-down stock offset the $1.831 billion provision. Wafer-start reductions also led to $382 million of fab underutilization costs.</p>
+<p><strong>Operating expenses absorbed a larger share of revenue.</strong> Net operating expenses went from $4.20 billion to $4.33 billion, and R&amp;D stayed near $3.1 billion. The much smaller revenue base pushed up the expense ratio.</p>
+<p>Micron also reported that China’s restrictions on purchases by critical infrastructure operators affected sales. The filing leaves the restriction’s standalone effect on operating margin unquantified. <a href="https://www.sec.gov/Archives/edgar/data/723125/000072312523000054/mu-20230831.htm" target="_blank" rel="noopener">Micron FY2023 10-K · MD&amp;A and consolidated statements ↗</a></p></div>
+<details id="margin-model-evidence" class="finance-overview"><summary>Model-selected filing evidence</summary>
+<button id="margin-evidence-start" class="finance-retry" type="button">Find passages in Micron’s 10-K</button>
+<p id="margin-evidence-status" role="status"></p><div id="margin-evidence-findings"></div></details>
+<div id="margin-shared-drivers"><h5>What peers also faced</h5>
+<p data-margin-peer="11399">Western Digital reported softer demand, customer inventory reductions and weaker Flash pricing. It also incurred manufacturing underutilization and inventory charges. <a href="https://www.sec.gov/Archives/edgar/data/106040/000010604023000024/wdc-20230630.htm" target="_blank" rel="noopener">Western Digital FY2023 10-K ↗</a></p>
+<p data-margin-peer="150937">Seagate reported customer inventory adjustments and weaker demand for mass-capacity storage. Production cuts led to factory underutilization charges. <a href="https://www.sec.gov/Archives/edgar/data/1137789/000113778923000049/stx-20230630.htm" target="_blank" rel="noopener">Seagate FY2023 10-K ↗</a></p>
+<p data-margin-peer="176035">Netlist also reported lower sales of memory modules and flash products. Higher intellectual-property litigation expenses weighed on its operating result. <a href="https://www.sec.gov/Archives/edgar/data/1282631/000155837024001626/nlst-20231230x10k.htm" target="_blank" rel="noopener">Netlist FY2023 10-K ↗</a></p>
+</div>
+<p>The breakdown explains Micron’s own margin change. The peer gaps show relative performance.</p>
+</div>
+<details class="finance-overview"><summary>Company changes and annual filings</summary>
+<p class="finance-note" data-margin-peer="31494">PENG (then SMART Global Holdings) classified SMART Brazil as discontinued operations in FY2023. Its two as-filed margins span a change in reporting scope. <a href="https://www.sec.gov/Archives/edgar/data/1616533/000162828023034807/sgh-20230825.htm" target="_blank" rel="noopener">SMART Global FY2023 10-K ↗</a></p>
+<p class="finance-note" data-margin-peer="32851">One Stop Systems recorded a $5.63 million goodwill impairment in operating expenses. <a href="https://www.sec.gov/Archives/edgar/data/1394056/000095017024034668/oss-20231231.htm" target="_blank" rel="noopener">One Stop Systems FY2023 10-K ↗</a></p>
+<div class="finance-table-wrap" tabindex="0" role="region" aria-label="Micron and paired D4 peer values"><table id="margin-change-d4" class="finance-table"></table></div>
+<details id="margin-change-sic-detail" class="finance-overview"><summary id="margin-change-sic-summary"></summary><div class="finance-table-wrap" tabindex="0" role="region" aria-label="Paired SIC3 values"><table id="margin-change-sic" class="finance-table"></table></div></details></details>
+</section>
+<div id="finance-toolbar" class="finance-toolbar"><label for="finance-group">Compare</label><select id="finance-group"><optgroup id="finance-credit-groups" label="Credit benchmark"></optgroup><optgroup label="Other financial views"><option value="financial_income">Interest income &amp; growth</option><option value="performance">Growth, profitability &amp; cash flow</option><option value="expenses">Expense structure</option><option value="balance">Balance sheet &amp; efficiency</option></optgroup></select></div>
+<p id="finance-credit-note" class="finance-note" hidden>11 benchmark measures plus ROA. Revenue growth is a supplemental measure.</p>
+<label id="finance-outlier-option" class="finance-peer-label finance-outlier-option" hidden><input id="finance-include-outliers" type="checkbox"><span>Include extreme values in ratio charts and medians</span></label>
+<p id="finance-availability" class="finance-reading" role="status" hidden></p>
+<section id="growth-adjustment" class="growth-adjustment" aria-labelledby="growth-adjustment-title" hidden>
+<div class="growth-adjustment-head"><h4 id="growth-adjustment-title">Adjusted growth</h4><span id="growth-company"></span></div>
+<div class="growth-adjustment-grid"><div><span>Reported growth</span><strong id="growth-reported"></strong></div><div><span>Business share of revenue increase</span><strong id="growth-share"></strong></div><div class="growth-adjustment-result"><span>Adjusted growth</span><strong id="growth-adjusted"></strong></div><div><span>Change from reported</span><strong id="growth-change"></strong></div></div>
+<p id="growth-calculation" class="growth-calculation"></p><p id="growth-adjustment-reason" class="growth-adjustment-reason"></p>
+<details id="growth-adjustment-evidence" class="driver-evidence" hidden><summary>Check the percentage used</summary><div id="growth-adjustment-sources"></div></details><a class="growth-explanation-link" href="#finance-drivers">Read the question-linked explanations ↓</a></section>
+<div id="finance-benchmark" class="finance-table-wrap" tabindex="0" role="region" aria-label="Financial benchmark table"><table id="finance-summary-table" class="finance-table" aria-label="Target versus selected-peer median"></table></div>
+<p id="finance-gap-note" class="finance-gap-note">Gap = target − peer median. pp = percentage points.</p><p id="finance-reading" class="finance-reading"></p><p id="finance-coverage" class="finance-note"></p>
+<section id="finance-chart-panel" class="finance-chart-panel" aria-labelledby="finance-chart-title">
+<div class="finance-chart-heading"><div><h4 id="finance-chart-title">Compare individual companies</h4><p id="finance-chart-target"></p></div><div class="finance-chart-select"><label for="finance-chart-metric">Chart metric</label><select id="finance-chart-metric"></select></div></div>
+<div class="finance-chart-legend"><span id="finance-legend-target"><i class="legend-target"></i>Target</span><span id="finance-legend-peer"><i class="legend-peer"></i>Selected peers</span><span id="finance-legend-median"><i class="legend-median"></i><b id="finance-chart-median">Peer median</b></span></div>
+<div id="finance-bar-chart" aria-live="polite"></div>
+<p id="finance-chart-outliers" class="finance-chart-caption" aria-live="polite" hidden></p>
+<details class="finance-overview"><summary>Explore all metrics · peer distributions</summary><p class="finance-note">Each metric has its own scale. Dots show selected peers; the diamond marks the target and the amber line marks the peer median. Select a metric title to update the chart above.</p><div id="finance-distributions" class="finance-distribution-grid"></div></details>
+</section>
+<section id="gross-margin-forecast" class="finance-chart-panel" aria-labelledby="gross-forecast-title" hidden>
+<div class="finance-chart-heading"><div><h4 id="gross-forecast-title">Historical peer forecast</h4><p id="gross-forecast-date"></p></div><div id="forecast-metric-option" class="finance-chart-select" hidden><label for="forecast-metric">Forecast metric</label><select id="forecast-metric"></select></div></div>
+<p id="gross-forecast-status" class="finance-status" role="status"></p>
+<div id="gross-forecast-results" hidden>
+<div class="forecast-actual" id="gross-forecast-actual"></div>
+<div class="forecast-comparison" id="gross-forecast-comparison"></div>
+<figure id="gross-forecast-chart" class="forecast-chart"></figure>
+<p class="forecast-outcome" id="gross-forecast-outcome" role="status"></p>
+<p id="gross-forecast-rule" class="finance-note"></p>
+<details id="gross-forecast-peer-detail" class="finance-overview"><summary id="gross-forecast-peer-summary"></summary><div class="finance-table-wrap forecast-peer-table" tabindex="0" role="region" aria-label="Forecast peer filings"><table id="gross-forecast-peers" class="finance-table"></table></div></details>
+</div>
+</section>
+<section id="finance-drivers" class="finance-drivers" aria-labelledby="driver-title" hidden>
+<div class="driver-heading"><div><div class="eyebrow">IN THE CONTEXT OF YOUR QUESTION</div><h4 id="driver-title">Which drivers relate to this business?</h4></div><button id="driver-start" type="button">Analyze filing drivers</button></div>
+<p class="driver-intro">Distinguish question-related drivers from company-wide background. Chart values remain consolidated; no business-line allocation is calculated.</p><p id="driver-question" class="driver-question"></p>
+<div class="driver-toolbar"><label for="driver-topic">Explain</label><select id="driver-topic"><option value="growth">Revenue growth</option><option value="profitability">Profitability &amp; expenses</option><option value="cash_flow">Operating cash flow</option></select></div>
+<p id="driver-status" class="finance-note" role="status"></p><div id="driver-companies"></div><p class="driver-footnote">Model assessments from retrieved filing passages. Missing business-specific disclosure is an information gap. Open the evidence to check each assessment.</p></section><details class="finance-company-detail" open><summary>Company figures &amp; benchmark selection</summary><p class="finance-note">Uncheck a candidate to exclude it from the financial benchmark. Review business mix and fiscal periods before comparing consolidated results.</p><div class="finance-table-wrap" tabindex="0" role="region" aria-label="Individual company financial figures"><table id="finance-company-table" class="finance-table" aria-label="Company figures and filing dates"></table></div></details>
+<details class="finance-method"><summary>Formulas &amp; missing-data rules</summary><div id="finance-formulas"></div></details>
+<details class="finance-method"><summary>Statement inputs &amp; source filings</summary><div id="finance-sources"></div></details>
+<details id="finance-risk" class="finance-method"><summary>Credit risk predictions</summary><p id="finance-risk-status"></p><div id="finance-risk-results"></div><p><a id="finance-risk-inputs" download>Download model inputs (JSON)</a></p></details>
+<p id="finance-cohort" class="finance-note"></p></div></section><details id="scope" class="scope"><summary>Question scope and retrieval details</summary><div id="scope-content"></div></details><details id="audit" class="audit"><summary id="audit-title">Screening record</summary><div id="audit-content"></div></details></div></section></div></main><footer><span id="company-count">Local companies</span> · Annual filings submitted in 2023</footer></body></html>

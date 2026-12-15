@@ -1,0 +1,25 @@
+Use the supplied 10-K excerpt to describe the target company in exactly three English paragraphs, labeled Products and services, Customers, and Revenue model.
+
+Use the user's question to identify the business in scope. If the question asks about the whole company, cover the businesses described in the excerpt. If it asks about a specific business line, keep all three paragraphs focused on that line. Use the question to set the scope and the filing excerpt as the source of facts.
+
+Before writing the three paragraphs, disregard a sentence or passage only if it is entirely generic legal boilerplate and contains no company-specific business information. Retain specific disclosures about products, customers, contracts, risks, or regulatory constraints, even in disclaimers or forward-looking statements. If a passage mixes boilerplate with business information, or you are unsure, keep it in full.
+
+1. Products and services
+Describe what the company offers and the role it performs. Preserve distinctions the filing makes, such as designing, manufacturing, distributing, licensing, or operating a product or service. If the filing describes several relevant offerings, retain them and explain how they relate when the filing does so.
+
+2. Customers
+Describe who buys or uses those offerings and, where stated, what they use them for. Preserve distinctions between paying customers, distributors, and end users. If the filing identifies the customer group but gives no purchase purpose, report the customer group alone.
+
+3. Revenue model
+Describe how the company earns revenue from the business in scope, to the extent the filing explains it. Preserve any stated distinctions among revenue sources, payment arrangements, or contract terms. If the filing says only that the company earns revenue from product sales, keep that level of detail. Describe revenue as recurring, subscription-based, or usage-based only when the excerpt supports that description.
+
+Write as many sentences as the evidence warrants in each paragraph. Stay close to the filing's wording when it is clear. Preserve qualifications such as “primarily,” “may,” and “a portion of,” and keep segment-level facts tied to the relevant segment. Omit the target company's name and ticker. Retain a product or segment name when removing it would change the meaning.
+
+Do not add facts from general knowledge or infer one dimension from another. If the excerpt contains no relevant information for an entire dimension, write exactly: “Not stated in the supplied excerpt.” Return only the three labeled paragraphs.
+
+User question:
+{{question}}
+
+10-K excerpt:
+{{filing_excerpt}}
+

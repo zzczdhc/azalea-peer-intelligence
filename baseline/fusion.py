@@ -8,6 +8,9 @@ except ImportError:
     from text_similarity import cosine
 
 
+DEFAULT_WEIGHTS = dict(business=25, risk=25, mda=25, financial=25)
+
+
 def percentiles(values):
     ordered=sorted(values.values());n=len(ordered)
     return {k:((bisect_left(ordered,v)+bisect_right(ordered,v)-1)/2)/(n-1) if n>1 else .5 for k,v in values.items()}

@@ -8,27 +8,33 @@ import sqlite3
 from urllib.parse import urlparse, parse_qs
 
 if __package__:
-    from .fusion import fusion_result
+    from .dense import SECTIONS, dense_neighbours, dense_status
+    from .fusion import DEFAULT_WEIGHTS, fusion_result
     from .text_jobs import status as text_status
     from .year_jobs import status as year_status
     from .sic import sic_peers
     from .text_similarity import score_peers, text_neighbours
     from .fundamentals import financial_peers
-    from .overlap import overlap_result
+    from .overlap import DENSE_METHODS, overlap_result
 else:
-    from fusion import fusion_result
+    from dense import SECTIONS, dense_neighbours, dense_status
+    from fusion import DEFAULT_WEIGHTS, fusion_result
     from text_jobs import status as text_status
     from year_jobs import status as year_status
     from sic import sic_peers
     from text_similarity import score_peers, text_neighbours
     from fundamentals import financial_peers
-    from overlap import overlap_result
+    from overlap import DENSE_METHODS, overlap_result
 
 
 @lru_cache(maxsize=32)
 def cached_text_neighbours(path,stamp,year,gvkey):
     # Database mtime invalidates cached ranks when locally generated models change.
     with sqlite3.connect(path) as db:return text_neighbours(db,year,gvkey)
+
+
+def fusion_weights(query):
+    return {key: float(query.get(key, [default])[0]) for key, default in DEFAULT_WEIGHTS.items()}
 
 
 def has_names(db):
@@ -74,9 +80,20 @@ class Handler(BaseHTTPRequestHandler):
             sic=self.data/'sic_audit.json'
             audit['sic']=json.loads(sic.read_text()) if sic.exists() else None
             return self.respond(200,json.dumps(audit).encode())
+        if url.path in ('/api/dense','/api/dense/status'):
+            try:
+                q=parse_qs(url.query);year=int(q.get('year',['2023'])[0])
+                section=q.get('section',['business'])[0]
+                if section not in SECTIONS:raise ValueError('Invalid embedding section')
+                if url.path=='/api/dense/status':result=dense_status(self.data,year,section)
+                else:
+                    with sqlite3.connect(self.data/'tnic.sqlite') as db:
+                        result=dense_neighbours(self.data,db,year,int(q.get('gvkey',['7343'])[0]),section=section)
+                return self.respond(200,json.dumps(result).encode())
+            except (ValueError,IndexError):return self.respond(400,b'{"error":"Invalid year or GVKEY"}')
         if url.path=='/api/fusion':
             try:
-                q=parse_qs(url.query);weights={key:float(q.get(key,['25'])[0]) for key in ('business','risk','mda','financial')}
+                q=parse_qs(url.query);weights=fusion_weights(q)
                 with sqlite3.connect(self.data/'tnic.sqlite') as db:result=fusion_result(db,int(q['year'][0]),int(q['gvkey'][0]),weights)
                 return self.respond(200,json.dumps(result).encode())
             except (ValueError,KeyError):return self.respond(400,b'{"error":"Invalid fusion settings"}')
@@ -89,11 +106,27 @@ class Handler(BaseHTTPRequestHandler):
                     if section=='business':result=cached_text_neighbours(str(path.resolve()),path.stat().st_mtime_ns,year,gvkey)
                     else:
                         with sqlite3.connect(path) as db:result=text_neighbours(db,year,gvkey,section=section)
-                else:
-                    methods=q.get('methods',['tnic,sic'])[0].split(',')
-                    text=cached_text_neighbours(str(path.resolve()),path.stat().st_mtime_ns,year,gvkey) if url.path=='/api/overlap' and 'tfidf' in methods else None
+                elif url.path == '/api/financial':
                     with sqlite3.connect(path) as db:
-                        result=financial_peers(db,year,gvkey) if url.path=='/api/financial' else overlap_result(db,year,gvkey,int(q.get('digits',['3'])[0]),methods,text,{key:float(q.get(key,['25'])[0]) for key in ('business','risk','mda','financial')})
+                        result = financial_peers(db, year, gvkey)
+                else:
+                    methods = q.get('methods', ['tnic,sic'])[0].split(',')
+                    digits = int(q.get('digits', ['3'])[0])
+                    dense_section = q.get('dense_section', ['business'])[0]
+                    sections = {DENSE_METHODS[m] for m in methods if m in DENSE_METHODS}
+                    if 'dense' in methods:
+                        if dense_section not in SECTIONS:
+                            raise ValueError('Invalid embedding section')
+                        sections.add(dense_section)
+                    text = None
+                    if 'tfidf' in methods:
+                        text = cached_text_neighbours(str(path.resolve()), path.stat().st_mtime_ns, year, gvkey)
+                    with sqlite3.connect(path) as db:
+                        dense = {section: dense_neighbours(self.data, db, year, gvkey, section=section)
+                                 for section in sections}
+                        result = overlap_result(db, year, gvkey, digits, methods, text_result=text,
+                                                weights=fusion_weights(q), dense_result=dense.get(dense_section),
+                                                dense_results=dense)
                 return self.respond(200,json.dumps(result).encode())
             except (ValueError,IndexError):
                 return self.respond(400,b'{"error":"Invalid year, GVKEY, grouping or method selection"}')

@@ -4,14 +4,18 @@ This first release imports the downloaded TNIC-3 peer network, audits the comple
 
 ## Build and explore
 
-Run from the repository root using Python 3 (standard library only):
+Run from the repository root with Python 3.11 or newer. Download `tnic3_data.zip` from the [Hoberg–Phillips library](https://hobergphillips.tuck.dartmouth.edu/industryclass.htm). Place matching `cik_gvkey.pq` and `cik_ticker.pq` from [Std_Security_Code](https://github.com/Wenzhi-Ding/Std_Security_Code/tree/main/other) in `outputs/name-mapping`.
 
 ```sh
-python3 baseline/tnic.py --source /Users/wushuang/Downloads/tnic3_data.zip --output outputs/tnic-baseline
-python3 baseline/serve.py --data outputs/tnic-baseline --port 8766
+python3 baseline/tnic.py --source /path/to/tnic3_data.zip --output outputs/tnic-baseline
+python3 -m pip install duckdb==1.4.3
+python3 baseline/names.py --source outputs/name-mapping --data outputs/tnic-baseline
+python3 start.py --business-text data/10-K/1 --risk-text data/10-K-Risk/1A --mda-text data/10-K-MDA/7 --sec-contact your-email@example.edu
 ```
 
-Open http://127.0.0.1:8766. Output directories must be new to avoid accidental replacement. To examine another k, rebuild into a new directory with `--k 5` or `--k 20`. The page renders whatever k the index contains, the default index uses k=10.
+Open [the explorer](http://127.0.0.1:8766/). DuckDB is used for the one-time identifier import. Each text argument accepts a ZIP or directory of pre-parsed annual 10-K section text files named by SEC accession. The default directories from the command above are detected automatically. The launcher saves source paths and SEC contact under the output directory, so later launches normally need only `python3 start.py`. Environment variables `BUSINESS_TEXT_ZIP`, `RISK_TEXT_ZIP`, `MDA_TEXT_ZIP` and `SEC_USER_AGENT` override these settings.
+
+Use a new output database to reindex with a different source or `--k`. Completed builds are reused across restarts. The TNIC index and the 2010–2023 SEC preparation range have distinct coverage.
 
 Generated files:
 
@@ -106,18 +110,12 @@ The English workspace has three views:
 
 For sales use, similarity is a candidate discovery signal. Validating product needs requires a product catalogue and independent business review or permitted outcome labels. Blinded judged relevance can support Precision@k or nDCG@k only after a label set and rubric exist. Direction 4's financial predictive tests remain a separate research track; they cannot stand in for sales effectiveness.
 
-## Peer-set intersection view
-
-TNIC and SIC share one tabbed panel. The only SIC grouping choices are two and three digits. A schematic Venn diagram below the panel compares the displayed TNIC top-k set with the entire eligible SIC group, independent of pagination. It shows the intersection and each exclusive region, with the full shared-company list available for exploration. Circle area is explicitly not proportional to counts; disjoint and containment cases use different layouts. Missing SIC coverage is stated so absence from an observed SIC set is not mistaken for a definitive industry mismatch.
-
-The SIC API includes `overlap_peers` for the entire group, even if the shared company is not on the current alphabetic page. Changing company, year or SIC grouping resets the comparison while new data loads; unavailable years show an explicit empty state.
-
 ## Independent business-text heatmap
 
 The heatmap displays **every SIC group member**, independent of table pagination, scored against the selected company using one common TF-IDF cosine model. A `T` marker identifies peers in the displayed TNIC top-k list. The same 0–1 color scale applies to every tile. Missing text is displayed as N/A and excluded from group means, never replaced by zero. Summaries compare TNIC's displayed list, the entire SIC group, and SIC members not in the displayed TNIC list. These are overlapping selection sets, not randomized evaluation samples.
 
 ```sh
-python3 baseline/text_similarity.py --source /Users/wushuang/Downloads/10-K_item1.zip --data outputs/tnic-baseline --year 2023
+python3 baseline/text_similarity.py --source /path/to/10-K_item1.zip --data outputs/tnic-baseline --year 2023
 ```
 
 The build matches the latest non-amended 10-K filed in the selected calendar year to the downloaded Item 1 text **by exact accession number**, rather than trusting the ZIP folder's year label. It restricts to unambiguous CIKs in the TNIC-year universe. Documents require 500 characters and 100 remaining tokens. The explicit tokenizer and stop list are in `text_similarity.py`; retained unigrams appear in at least two and at most 80% of corpus documents. Weight = `(1 + ln count) * (ln((1+N)/(1+df)) + 1)`, followed by L2 normalization. Cosine is a sparse dot product.
@@ -142,13 +140,17 @@ Each feature is clipped to the cohort's 1st/99th percentiles, then standardized 
 
 `financial_profiles`, `financial_models` and `financial_exclusions` are stored locally. `financial_audit_2023.json` records feature definitions, input ZIP hashes, scaling parameters and exclusion counts.
 
-## Selectable two-to-four-method overlap
+## Peer-set overlap
 
-Users can select TNIC, full SIC, financial top 10 and TF-IDF top 10. Single embedding remains unbuilt and is explicitly not substituted with TF-IDF. TF-IDF ranks over the entire eligible text corpus, not only companies in the selected SIC group. Query rankings are cached against the index modification time.
+Select two to four sets using the presets or custom selector. The available sets are TNIC, full SIC group, financial Top 10, Business/Risk/MD&A TF-IDF, Business/Risk/MD&A embeddings, and weighted fusion. Business TF-IDF and the named embedding sections always use the sections shown in their labels.
 
-Two selected sets use schematic Venn circles. Three or four selected sets use three or four schematic circles, with exact-intersection buttons for all 7 or 15 membership combinations (including zero counts). Three-circle regions show exact counts; four circles show the all-selected count and cannot geometrically represent every possible combination. The buttons preserve every exact combination. Each company belongs to exactly one combination, and these counts sum to the union. Click an intersection to inspect the complete company list for that exact combination. All-selected intersection and union sizes are shown. An unavailable baseline returns an explicit unavailable state rather than being silently treated as an empty peer set. These overlaps compare observed sets with different eligible coverage, not performance scores.
+The buttons show every exact shared and exclusive membership, including empty regions. Counts sum to the union. The Venn circles are schematic. Unavailable coverage is reported separately from empty intersections.
 
-Endpoints: `/api/financial`, `/api/tfidf`, and `/api/overlap?year=2023&gvkey=1690&digits=2&methods=tnic,sic,financial,tfidf`.
+`/api/overlap?year=2023&gvkey=1690&digits=2&methods=tnic,sic,financial,tfidf` returns the same regions.
+
+## Weighted late fusion
+
+Enter nonnegative weights for Business, Risk and MD&A TF-IDF and financial distance. A zero weight drops the signal. The ranking uses candidates with all active representations, converts each cosine and negative financial distance to a percentile with average ranks for ties, then combines the scores with weights normalized to sum to one. Fusion weights are shared with the overlap view.
 
 ## On-demand financial years
 
@@ -156,6 +158,12 @@ Selecting a company calls the local POST /api/financial/prepare endpoint. Comple
 
 Set SEC_USER_AGENT to an identifying application/contact string before starting the server. SEC may deny downloads with HTTP 403; failures are displayed explicitly and selecting the company again retries. Alternatively, place the four official YYYYq1.zip through YYYYq4.zip archives in outputs/sic-source. No alternate-year financials are substituted. The population still uses linked TNIC-year companies with complete financial features, not every SEC filer. This feature does not prepare historical TF-IDF data. The existing descriptive calendar-year filing convention remains unchanged.
 
-## Automatic Business TF-IDF by year
+## On-demand section TF-IDF
 
-See the root README quick start for portable setup. `start.py` stores the local Business ZIP path and SEC contact under the ignored output directory. Selecting a year triggers POST `/api/tfidf/prepare`; GET `/api/tfidf/status` reports progress. A per-year in-process job deduplicates requests; the annual worker lock serializes writes with financial preparation. Existing vectors plus the completed audit are reused. The UI refreshes ranks, heatmap and overlap on completion, guarding stale selections. Restarting during an incomplete build permits a later retry; completed years remain cached. No runtime model downloads or paid API are required.
+Selecting a company and section can trigger POST `/api/tfidf/prepare`. GET `/api/tfidf/status` reports progress. The server deduplicates year/section requests and uses the shared annual worker lock to serialize database writes. Text preparation matches annual filings by exact accession and reuses the filing metadata from the financial year job. Each section has its own vocabulary, vectors and audit. The heatmap uses Business TF-IDF.
+
+## Imported section embeddings
+
+Place each completed run's `<section>_dense.sqlite`, `audit.json` and `config.json` in `<data>/dense-<section>-2023/`. Sections are `business`, `risk` and `mda`. Keep the run provenance and `target_top10.json` with the local data. The loader checks the completed audit, section, year, dimensions, vector count and unit norms.
+
+The Embedding tab ranks the full imported cohort for the selected section by cosine and links the exact filing. The reader uses precomputed vectors. `/api/dense?year=2023&gvkey=7343&section=risk` returns the Top 10, and `/api/dense/status` exposes model and coverage metadata. For an overlap comparison use `methods=dense_business,dense_risk`. The original `dense` alias accepts `dense_section` and defaults to Business.
