@@ -1,16 +1,20 @@
 """Exact membership partitions for two to four selected peer methods."""
 if __package__:
-    from .fusion import fusion_result
+    from .dense import SECTIONS
+    from .fusion import DEFAULT_WEIGHTS, fusion_result
     from .sic import sic_peers
     from .fundamentals import financial_peers
     from .text_similarity import text_neighbours
 else:
-    from fusion import fusion_result
+    from dense import SECTIONS
+    from fusion import DEFAULT_WEIGHTS, fusion_result
     from sic import sic_peers
     from fundamentals import financial_peers
     from text_similarity import text_neighbours
 
-LABELS={'tnic':'TNIC','sic':'SIC','financial':'Financial','tfidf':'Business TF-IDF','risk':'Risk TF-IDF','mda':'MD&A TF-IDF','fusion':'Fusion'}
+LABELS={'tnic':'TNIC','sic':'SIC','financial':'Financial','tfidf':'Business TF-IDF','risk':'Risk TF-IDF','mda':'MD&A TF-IDF','fusion':'Fusion','dense':'Embedding'}
+DENSE_METHODS={'dense_'+section:section for section in SECTIONS}
+LABELS.update({method:SECTIONS[section]+' embedding' for method,section in DENSE_METHODS.items()})
 
 
 def partition_sets(sets):
@@ -25,10 +29,11 @@ def partition_sets(sets):
     return regions
 
 
-def overlap_result(db,year,gvkey,digits,methods,text_result=None,weights=None):
+def overlap_result(db,year,gvkey,digits,methods,text_result=None,weights=None,*,dense_result=None,dense_results=None):
     if len(methods)!=len(set(methods)) or not 2<=len(methods)<=4 or any(m not in LABELS for m in methods):
         raise ValueError('Choose two to four distinct available methods')
-    sets={};notes=[]
+    sets={};notes=[];labels=dict(LABELS)
+    fusion_weights = (weights or DEFAULT_WEIGHTS) if 'fusion' in methods else None
     for method in methods:
         if method=='tnic':
             if not db.execute('SELECT 1 FROM firms WHERE year=? AND gvkey=?',(year,gvkey)).fetchone():
@@ -42,17 +47,24 @@ def overlap_result(db,year,gvkey,digits,methods,text_result=None,weights=None):
             elif method=='financial':
                 result=financial_peers(db,year,gvkey)
                 notes.append('Financial: top 10 from complete five-feature financial profiles.')
-            elif method=='fusion':
-                result=fusion_result(db,year,gvkey,weights or dict(business=25,risk=25,mda=25,financial=25))
-                if result['available']:notes.append('Fusion weights: '+', '.join(f'{k} {v*100:.1f}%' for k,v in result['weights'].items())+'.')
-            elif method in ('risk','mda'):
-                result=text_neighbours(db,year,gvkey,section=method)
-                notes.append(LABELS[method]+': independent section-specific top 10.')
+            elif method=='dense' or method in DENSE_METHODS:
+                result=dense_result if method=='dense' else (dense_results or {}).get(DENSE_METHODS[method])
+                if result is None:result=dict(available=False,reason='Section embeddings have not been imported.')
+                if method=='dense':labels[method]=result.get('section_label','Business')+' embedding'
+                notes.append(labels[method]+': top 10 from its complete imported section cohort, without fusion or an SIC restriction.')
+            elif method == 'fusion':
+                result = fusion_result(db, year, gvkey, fusion_weights)
+                if result['available']:
+                    summary = ', '.join(f'{k} {v:.1%}' for k, v in result['weights'].items())
+                    notes.append(f'Fusion weights: {summary}.')
+            elif method in ('risk', 'mda'):
+                result = text_neighbours(db, year, gvkey, section=method)
+                notes.append(f'{LABELS[method]}: independent section-specific top 10.')
             else:
-                result=text_result if text_result is not None else text_neighbours(db,year,gvkey)
-                notes.append('TF-IDF: top 10 from the full eligible Business-text corpus, not only SIC peers.')
+                result=text_result if text_result is not None else text_neighbours(db,year,gvkey,section='business')
+                notes.append('Business TF-IDF: top 10 from the full eligible Item 1 corpus. Independent of the section selected in the ranking table.')
             if not result['available']:
-                return dict(available=False,reason=LABELS[method]+': '+result['reason'])
+                return dict(available=False,reason=labels[method]+': '+result['reason'])
             ids=[c['gvkey'] for c in result['peers']]
         sets[method]=set(ids)-{gvkey}
     regions=partition_sets(sets);all_shared=set.intersection(*sets.values())
@@ -61,7 +73,6 @@ def overlap_result(db,year,gvkey,digits,methods,text_result=None,weights=None):
         return dict(gvkey=g,name=row[0] if row else None,ticker=row[1] if row else None)
     for region in regions:region['companies']=[company(g) for g in region.pop('gvkeys')]
     return dict(available=True,year=year,gvkey=gvkey,digits=digits,
-       sets=[dict(id=m,label=LABELS[m]+(f' {digits}-digit' if m=='sic' else ''),count=len(ids)) for m,ids in sets.items()],
+       sets=[dict(id=m,label=labels[m]+(f' {digits}-digit' if m=='sic' else ''),count=len(ids)) for m,ids in sets.items()],
        intersection_count=len(all_shared),intersection=[company(g) for g in sorted(all_shared)],
-       union_count=len(set.union(*sets.values())),regions=regions,notes=notes,
-       fusion_weights=(weights or dict(business=25,risk=25,mda=25,financial=25)) if 'fusion' in methods else None)
+       union_count=len(set.union(*sets.values())),regions=regions,notes=notes,fusion_weights=fusion_weights)

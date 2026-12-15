@@ -1,0 +1,57 @@
+[
+  {
+    "target": 7163,
+    "label": "SPGI",
+    "question": "Which companies are comparable to S&P Global Ratings in credit-rating products and services, customers, and revenue model? Focus on the Ratings business."
+  },
+  {
+    "target": 35211,
+    "label": "CLVT",
+    "question": "Which listed companies provide subscription-based proprietary information and analytics for scientific research, life-sciences research, or intellectual-property workflows, comparable to Clarivate?"
+  },
+  {
+    "target": 29133,
+    "label": "ITRI",
+    "question": "Which listed companies supply smart utility metering systems combining measurement devices with communications networks or meter-data software, comparable to Itron?"
+  },
+  {
+    "target": 30651,
+    "label": "DAR",
+    "question": "Which listed companies collect or process animal by-products or used cooking oils into ingredients for feed, food, or renewable-fuel feedstocks, comparable to Darling Ingredients?"
+  },
+  {
+    "target": 36190,
+    "label": "OTIS",
+    "question": "Which listed companies manufacture and install elevators or escalators and maintain the installed equipment base, comparable to Otis?"
+  },
+  {
+    "target": 9882,
+    "label": "LUV",
+    "question": "Which listed companies operate scheduled passenger airlines serving the United States, comparable to Southwest Airlines?"
+  },
+  {
+    "target": 183593,
+    "label": "OMER",
+    "question": "Which listed biopharmaceutical companies develop proprietary clinical-stage drugs targeting the complement system, comparable to Omeros?"
+  },
+  {
+    "target": 16478,
+    "label": "EOG",
+    "question": "Which listed companies operate upstream crude-oil or natural-gas exploration, development and production businesses, comparable to EOG Resources?"
+  },
+  {
+    "target": 8539,
+    "label": "EXC",
+    "question": "Which listed companies operate regulated electric transmission and distribution utilities serving end customers, comparable to Exelon after its generation-business separation?"
+  },
+  {
+    "target": 14172,
+    "label": "FULT",
+    "question": "Which listed banking groups take customer deposits and provide both commercial and consumer lending in the United States, comparable to Fulton Financial?"
+  },
+  {
+    "target": 183822,
+    "label": "ARR",
+    "question": "Which listed mortgage REITs finance portfolios of agency-backed residential mortgage securities using borrowings, comparable to ARMOUR Residential REIT?"
+  }
+]
