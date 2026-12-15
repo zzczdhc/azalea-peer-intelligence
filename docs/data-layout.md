@@ -41,6 +41,25 @@ The SQLite input must include the accession-matched SIC filing records and the 2
 
 The reference cohort contains 3,889 distinct issuers. Other prepared cohorts may use their declared candidate count. The readers check unique issuer identities, cohort hashes, source accessions, vector dimensions, normalization, and source offsets. Combining independently built or differently ordered corpora without reconciliation is unsupported.
 
+## Build Semantic section indexes
+
+Use pre-parsed annual Item 1 (Business), Item 1A (Risk Factors) and Item 7 (MD&A) text and the candidate manifest. Each input is a directory or ZIP containing UTF-8 text named by the exact filing accession, including dashes. Use the same filing accession for every section of an issuer. The builder checks every Business source hash against the candidate manifest. Risk and MD&A may omit filings and record the hashes of the files they use.
+
+With the dependencies from the root README installed, set the data and model directories, then run the section builder from the repository root.
+
+```sh
+python -m scripts.prepare_semantic_index \
+  --manifest "$AZALEA_DATA_DIR/candidate_manifest.json" \
+  --section business \
+  --source /path/to/10-K_item1.zip \
+  --model-dir "$AZALEA_MODEL_DIR" \
+  --output "$AZALEA_DATA_DIR/section_cache/semantic-business"
+```
+
+Repeat with `risk` and `mda`, using the corresponding section text and output directory names. This rebuild uses the local CPU ONNX model. The original experiments prepared indexes offline, including on HPC. The archived indexes and the original 10-K section text are separate inputs.
+
+The builder outputs the runtime [index manifest, original offsets and vector format](data-schema.md#semantic-indexes-chunks-and-vectors). It publishes a new directory after a successful build. Keep existing indexes in their original directories and use a new output path for a rebuild. [Builder code](../scripts/prepare_semantic_index.py) · [Chunking code](../peer_lab/semantic_chunks.py)
+
 ## Additional companies with prepared local data
 
 An optional `local_companies.json` beside `candidate_manifest.json` adds companies to both the target picker and the candidate pool. Its top level is `{"version": 1, "companies": [...]}`. Each entry contains the same company identity fields as the main manifest and a `sections` object keyed by `business`, `risk`, or `mda`. Business is required. Missing optional sections remain unavailable.

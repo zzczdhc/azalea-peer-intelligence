@@ -4,6 +4,10 @@ Custom questions use full-universe Semantic ranking followed by source-based rev
 
 The live fixed D4 question describes products, customers and revenue model from the target's filing. With rewrite enabled, it uses the pinned [D4 prompt](../peer_lab/d4_rewrite.txt) and ranks each of those three fields separately before averaging. With rewrite disabled, it retrieves directly from the question. Run records include the prompt hash, excerpts, generated text and full ranking. Archived D4 comparisons use their original corpus, model and reviews. Supply their prepared result directory with `--d4-run` to open them from the Evaluation tab.
 
+## From section text to Semantic chunks
+
+The offline builder takes the supplied Item 1, Item 1A and Item 7 section text and retains original character offsets. For each sentence, it embeds a window containing that sentence and up to one neighbor on either side. It computes cosine distances between adjacent windows and splits where the distance exceeds the document's 90th percentile. It also splits at original source boundaries to keep each chunk within 510 content tokens. The resulting chunks are contiguous and can reconstruct the entire source. Each chunk receives a normalized 768-dimensional BGE vector. [Chunking implementation](../peer_lab/semantic_chunks.py) · [Build the index](data-layout.md#build-semantic-section-indexes)
+
 ## Request flow in the code
 
 1. The browser submits a target company, question mode, and rewrite and review options to `POST /api/jobs`. It polls `GET /api/jobs/<id>` and displays progress, results and filing links. [Browser code](../peer_lab/chat.js) · [Job orchestration](../peer_lab/chat_server.py)
@@ -65,6 +69,19 @@ The local model turns the question into an English comparison scope, a retrieval
 Each candidate receives one assessment against the same criteria, with bounded sentences from both 10-Ks. For each criterion the model returns `met`, `not_met` or `insufficient_evidence`, a short explanation and the sentence IDs it used. The application checks that a supported criterion cites both filings. The peer card shows the count, evidence and the model-assessed scope of the overlap.
 
 The application includes candidates with at least one supported criterion and displays up to ten. It ranks by the number of criteria met and uses the Semantic company rank for ties. The screening record keeps the checks for all reviewed candidates. Review caches are keyed by the assessment code, business criteria and filing evidence. The citations retain filing identity, hashes and exact spans.
+
+## LLM providers and prompts
+
+| Purpose | Where to find it |
+| --- | --- |
+| Local llama.cpp health check and chat requests | `GET /health` and `POST /v1/chat/completions` in [PeerEngine](../peer_lab/engine.py#L217) |
+| Optional OpenAI transport | Select `--llm-provider openai`. The client reads `OPENAI_API_KEY` and optional `AZALEA_LLM_MODEL`, then calls [Chat Completions](../peer_lab/openai_client.py#L72). |
+| Custom question and target profile | `QUESTION_SYSTEM` and `PROFILE_SYSTEM` in [criterion_review.py](../peer_lab/criterion_review.py#L17) |
+| Main candidate review | `REVIEW_SYSTEM` and `PROFILE_OVERLAP` in [criterion_review.py](../peer_lab/criterion_review.py#L30). [Review code](../peer_lab/criterion_review.py#L104) builds the request and validates returned citation IDs. |
+| Fixed D4 rewrite | [Exact prompt text](../peer_lab/d4_rewrite.txt) and [prompt assembly](../peer_lab/d4_live.py#L58) |
+| Financial drivers and special margin evidence | [Financial attribution prompt](../peer_lab/financial_attribution.py#L23) and [margin evidence prompt](../peer_lab/margin_evidence.py#L20) |
+
+The LLM prepares questions and reviews evidence when those options are enabled. The Semantic boundaries and cosine ranking are computed from BGE vectors.
 
 ## Financial comparisons
 

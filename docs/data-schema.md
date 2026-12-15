@@ -160,7 +160,7 @@ vectors[:, 0] = 1.0
 np.save("vectors.npy", vectors, allow_pickle=False)
 ```
 
-Preparing chunks, corpus embeddings, TF-IDF weights and their audit manifests happens offline. The chat runtime reuses them and encodes only the new retrieval question.
+The [offline index builder](data-layout.md#build-semantic-section-indexes) prepares chunks, corpus embeddings and section manifests. TF-IDF is prepared separately by the baseline explorer. The chat runtime reuses the Semantic vectors and encodes each new retrieval question.
 
 ## Optional TNIC nominations
 

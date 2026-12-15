@@ -32,7 +32,9 @@ Open [Peer Finder](http://127.0.0.1:8779/). The server listens on loopback. Data
 | Part | Source | Documentation |
 | --- | --- | --- |
 | Peer Finder UI | [HTML](peer_lab/chat.html), [JavaScript](peer_lab/chat.js), [CSS](peer_lab/chat.css) | [Runtime setup](#run-peer-finder) |
+| Semantic chunk preparation | [Sentence windows and P90 boundaries](peer_lab/semantic_chunks.py), [index builder](scripts/prepare_semantic_index.py) | [Build section indexes](docs/data-layout.md#build-semantic-section-indexes) |
 | Retrieval and D4 | [Anchor selection](peer_lab/engine.py), [Semantic ranking](peer_lab/full_semantic.py), [D4 profile](peer_lab/d4_live.py), [offline Strategy B](peer_lab/strategy_b.py) | [Algorithm and code walkthrough](docs/peer-finder.md) |
+| LLM calls and prompts | [Local llama.cpp](peer_lab/engine.py#L217), [OpenAI](peer_lab/openai_client.py), [question and review prompts](peer_lab/criterion_review.py#L17), [D4 prompt](peer_lab/d4_rewrite.txt) | [Provider and prompt map](docs/peer-finder.md#llm-providers-and-prompts) |
 | Filing evidence and financials | [Review criteria](peer_lab/criterion_review.py), [financial benchmarks](peer_lab/financials.py) | [Data schemas](docs/data-schema.md), [offline evaluation](docs/evaluation.md) |
 | Baseline Explorer | [HTML](baseline/explorer.html), [server](baseline/serve.py) | [Baseline README](baseline/README.md), [HPC embedding script](scripts/hpc/README.md) |
 | EDGAR reader | [UI](azalea_edgar/static/index.html), [server](azalea_edgar/web.py) | [EDGAR guide](docs/edgar.md) |
